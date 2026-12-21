@@ -102,7 +102,7 @@ canvas {
   image-rendering: auto;
 }
 #mini, .cell canvas, .item canvas, #detail .row canvas {
-  image-rendering: pixelated;
+  image-rendering: auto;
 }
 #game {
   width: 100%;
