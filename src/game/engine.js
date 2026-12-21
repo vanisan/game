@@ -4665,7 +4665,11 @@ function useMap(m){CUR=m;MW=m.w;MH=m.h;solid=m.solid;ground=m.ground;objs=m.objs
 /* ===== ЗАТОЧКА И ОБЪЁМНЫЕ ЭФФЕКТЫ ОРУЖИЯ ===== */
 const MAXUP=12;
 const UP_CHANCE=[100,100,100,90,80,70,60,50,45,40,35,30]; /* шанс перейти с +n на +n+1 */
-const upCost=(id,n)=>(30+ITEMS[id].lvl*8)*(n+1);
+const UP_COST=[100,200,300,400,500,1000,2000]; /* цена попытки по грейду: серый, зелёный, синий, фиол, голд, мифик, S */
+const SCROLL_RANGES=['1–9 ур.','10–16 ур.','17–25 ур.','26–33 ур.','34–39 ур.','40–44 ур.','45+ ур. (рейд)'];
+const SCROLL_NAME=['Серый свиток','Зелёный свиток','Синий свиток','Фиолетовый свиток','Золотой свиток','Мифический свиток','Свиток S-ранга'];
+const scrollRankForBoss=w=>w.raid||w.lv>=45?6:w.lv>=40?5:w.lv>=34?4:w.lv>=26?3:w.lv>=17?2:w.lv>=10?1:0;
+const upCost=id=>UP_COST[ITEMS[id]?.r??0]??100;
 const upAtk=(id,n)=>Math.round(ITEMS[id].atk*(1+.08*n))+n*2;
 /* цвет свечения в стиле Lineage 2: серебро-лёд (+1..+6) → насыщенный кобальт (+7..+9) → индиго-фиолет (+10..+11) → пылающий алый (+12) */
 const GLOW=[
@@ -4957,15 +4961,15 @@ function drawLight(t){if(!LIGHT.on)return;const Cw=C.width,Ch=C.height,zn=ZONES[
 /* ===== ПЕРСОНАЖИ ===== */
 const starter=cls=>{const C=CLASSES[cls],e={armor:C.armor[0]+'.0.1',legs:'legs.0.1',boots:'boots.0.1',weapon:C.weapon[0]+'.0.1',helm:C.helm[0]+'.0.1',cape:'cape.0.1',hands:'gloves.0.1'};if(C.shield)e.shield='shield.0.1';return e};
 /* до 3 героев; у каждого свой класс, уровень, золото, вещи, умения и задания */
-const FRESH=()=>({up:{},skin:0,hair:0,style:0,cls:null,name:'',eqs:{},sk:{},q:{},bags:{},gold:200,shards:0,stone:0,xpStone:0,xpBuff:0,sideUnlock:{},lvl:1,xp:0,zone:0,home:0,seen:[0],tp:[0],ship:0,side:null,v:10});
+const FRESH=()=>({up:{},skin:0,hair:0,style:0,cls:null,name:'',eqs:{},sk:{},q:{},bags:{},gold:200,shards:0,scrolls:[0,0,0,0,0,0,0],stone:0,xpStone:0,xpBuff:0,sideUnlock:{},lvl:1,xp:0,zone:0,home:0,seen:[0],tp:[0],ship:0,side:null,v:10});
 const KEY='alder2';let DB={slots:[null,null,null]},slot=-1;
 try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&Array.isArray(d.slots))DB.slots=[0,1,2].map(i=>d.slots[i]||null)}catch(e){}
-function norm(s){if(!s||!CLASSES[s.cls])return null;const o=Object.assign(FRESH(),s);for(const k of['eqs','up','sk','q','bags','sideUnlock'])o[k]=o[k]||{};o.zone=ZONES[o.zone]?o.zone:0;o.lvl=Math.min(MAXLV,o.lvl);o.shards=Math.max(0,o.shards|0);o.stone=Math.max(0,o.stone|0);o.xpStone=Math.max(0,o.xpStone|0);o.xpBuff=Math.max(0,Number(o.xpBuff)||0);o.side=(o.side==='hell'||o.side==='heaven')?o.side:null;
+function norm(s){if(!s||!CLASSES[s.cls])return null;const o=Object.assign(FRESH(),s);for(const k of['eqs','up','sk','q','bags','sideUnlock'])o[k]=o[k]||{};o.zone=ZONES[o.zone]?o.zone:0;o.lvl=Math.min(MAXLV,o.lvl);o.shards=Math.max(0,o.shards|0);o.scrolls=[0,1,2,3,4,5,6].map(r=>Math.max(0,(Array.isArray(o.scrolls)?o.scrolls[r]:0)|0));o.stone=Math.max(0,o.stone|0);o.xpStone=Math.max(0,o.xpStone|0);o.xpBuff=Math.max(0,Number(o.xpBuff)||0);o.side=(o.side==='hell'||o.side==='heaven')?o.side:null;
  if(!Array.isArray(o.seen))o.seen=[0];if(!Array.isArray(o.tp))o.tp=[0];if(!ZONES[o.home])o.home=0;
  for(const k in o.bags)o.bags[k]=o.bags[k].map(i=>ITEMS[i]&&!ITEMS[i].hidden?i:null);return o}
 DB.slots=DB.slots.map(norm);
 let S=FRESH();
-const padBag=b=>{while(b.length<25||b.length%5)b.push(null);return b};
+const padBag=b=>{while(b.length<30||b.length%6)b.push(null);return b};
 function setClass(k){const C=CLASSES[k];S.cls=k;S.dual=C.dual;S.two=C.two;
  const bg=S.bags[k]||(S.bags[k]=C.weapon.slice(1).map(f=>f+'.0.1'));padBag(bg);
  const e=S.eqs[k]||(S.eqs[k]=starter(k));
@@ -5053,9 +5057,11 @@ function drop(w){const l=w.lv,x=Math.random();
  if(l>=28)return x<.2?(one(all(v=>v.r===4))||null):x<.8?(one(all(v=>v.r===3))||null):null;
  return x<.02?one(all(v=>v.r===3)):null}
 
-/* мешочек с добычей: золото всегда, осколок с Ашгара, затем до 1 вещи */
+/* мешочек с добычей: золото всегда, осколок с Ашгара, свиток заточки с боссов (50%, 1–2 шт.), затем до 1 вещи */
 const loot=[];
-function lootRoll(w,gold){const cells=[{gold}];if(w.raid)cells.push({shard:1});const id=drop(w);if(id)cells.push({id});return cells}
+const scrollsOf=r=>(Array.isArray(S.scrolls)?S.scrolls[r]|0:0);
+const addScroll=(r,n=1)=>{if(!Array.isArray(S.scrolls))S.scrolls=[0,0,0,0,0,0,0];S.scrolls[r]=Math.max(0,(S.scrolls[r]|0)+n)};
+function lootRoll(w,gold){const cells=[{gold}];if(w.raid)cells.push({shard:1});if(w.boss&&Math.random()<.5)cells.push({scroll:scrollRankForBoss(w),n:Math.random()<.5?1:2});const id=drop(w);if(id)cells.push({id});return cells}
 let lootMsg='';
 const SHARD_SVG='<svg class="shard" viewBox="0 0 12 12" aria-hidden="true"><polygon points="6,0.5 10.5,4.2 8.5,11.2 3.5,11.2 1.5,4.2" fill="#ff3b4a" stroke="#3a080e" stroke-width=".9"/><polygon points="6,1.8 8.4,4.4 6,9.5 3.6,4.4" fill="#ffc4b0" fill-opacity=".65"/></svg>';
 function coinCell(parent,g,fn){const c=el('button',{className:'cell',onclick:fn},parent),k=el('canvas',{width:144,height:144},c),x=k.getContext('2d');x.scale(3,3);const gr=x.createRadialGradient(20,18,3,24,24,16);gr.addColorStop(0,'#fff0a0');gr.addColorStop(1,'#c88a18');x.fillStyle=gr;x.beginPath();x.arc(24,20,13,0,7);x.fill();x.strokeStyle='#7a4e0c';x.lineWidth=2;x.stroke();x.strokeStyle='#e0a830';x.lineWidth=1.5;x.beginPath();x.arc(24,20,8,0,7);x.stroke();x.textAlign='center';
@@ -5067,22 +5073,110 @@ function shardCell(parent,n,fn){const c=el('button',{className:'cell is-s',oncli
  x.beginPath();x.moveTo(24,8);x.lineTo(31,17);x.lineTo(24,33);x.lineTo(17,17);x.closePath();x.fillStyle='rgba(255,240,220,.5)';x.fill();
  x.textAlign='center';x.font='bold 11px sans-serif';x.fillStyle='#fff';x.strokeStyle='#000';x.lineWidth=3;x.strokeText('×'+n,24,45);x.fillText('×'+n,24,45);
  c.style.borderColor=RANKS[6].c;c.style.setProperty('--rc',RANKS[6].c);return c}
+function scrollIcon(r,size=96){const R=RANKS[r]||RANKS[0],k=el('canvas',{width:size,height:size}),x=k.getContext('2d');x.scale(size/48,size/48);
+ const halo=x.createRadialGradient(24,23,2,24,23,20);halo.addColorStop(0,R.c+'55');halo.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=halo;x.fillRect(0,0,48,48);
+ x.save();x.translate(24,23);x.rotate(-.34);
+ /* основа свитка (сглаженный пергамент в градиенте) */
+ const pg=x.createLinearGradient(-13,-12,13,12);pg.addColorStop(0,'#f7ebd0');pg.addColorStop(.55,'#d9c193');pg.addColorStop(1,'#967b52');
+ x.fillStyle=pg;x.beginPath();x.roundRect(-10,-14,20,28,3);x.fill();
+ /* верхний и нижний валики */
+ const rg=x.createLinearGradient(-13,0,13,0);rg.addColorStop(0,'#7c613e');rg.addColorStop(.35,'#f4e4c1');rg.addColorStop(1,'#6f5334');
+ x.fillStyle=rg;x.beginPath();x.roundRect(-13,-17,26,6,3);x.fill();
+ x.beginPath();x.roundRect(-13,11,26,6,3);x.fill();
+ /* цветные магические руны-полосы грейда */
+ x.strokeStyle=R.c;x.lineWidth=1.5;x.lineCap='round';
+ x.beginPath();x.moveTo(-6,-7);x.lineTo(6,-7);x.moveTo(-6,7);x.lineTo(6,7);x.stroke();
+ /* лента и сургучная печать цвета грейда */
+ const sg=x.createLinearGradient(-10,-3,10,3);sg.addColorStop(0,R.main);sg.addColorStop(.5,R.c);sg.addColorStop(1,R.main);
+ x.fillStyle=sg;x.beginPath();x.roundRect(-10.5,-2.5,21,5,1.5);x.fill();
+ const wax=x.createRadialGradient(-1.5,-1.5,1,0,0,5.2);wax.addColorStop(0,R.gem);wax.addColorStop(.45,R.c);wax.addColorStop(1,R.main);
+ x.fillStyle=wax;x.beginPath();x.arc(0,0,4.8,0,7);x.fill();
+ x.restore();return k}
+function scrollCell(parent,r,n,fn){const R=RANKS[r]||RANKS[0],c=el('button',{className:'cell'+(r===6?' is-s':r===5?' is-myth':''),onclick:fn},parent),k=scrollIcon(r,144);c.append(k);
+ if(n>0)el('span',{textContent:'×'+n},c);
+ c.style.borderColor=R.c;c.style.setProperty('--rc',R.c);c.title=SCROLL_NAME[r];return c}
 function openLoot(l){const b=sheet('Добыча');el('p',{className:'hint',textContent:lootMsg||'Нажми на предмет, чтобы забрать его.'},b);lootMsg='';
  const grid=el('div',{className:'lootg'},b);
  const done=()=>{if(!l.cells.length){const i=loot.indexOf(l);if(i>=0)loot.splice(i,1);shut()}else openLoot(l)};
  const take=c=>{if(c.gold){S.gold+=c.gold;l.cells.splice(l.cells.indexOf(c),1);AUDIO.sfxCoin();return true}
   if(c.shard){S.shards=(S.shards|0)+c.shard;l.cells.splice(l.cells.indexOf(c),1);lootMsg=`Получен осколок Ашгара (всего: ${S.shards})`;AUDIO.sfxShard();return true}
+  if(c.scroll!=null){addScroll(c.scroll,c.n||1);l.cells.splice(l.cells.indexOf(c),1);lootMsg=`Получено: ${SCROLL_NAME[c.scroll]} ×${c.n||1} (всего: ${scrollsOf(c.scroll)})`;AUDIO.sfxItem();return true}
   if(give(c.id)){l.cells.splice(l.cells.indexOf(c),1);lootMsg=`Получено: ${ITEMS[c.id].name}`;AUDIO.sfxItem();return true}lootMsg='Сумка полна';return false};
  l.cells.forEach(c=>{const w=el('div',{className:'lw'},grid),fn=()=>{take(c);save();done()};
   if(c.gold){coinCell(w,c.gold,fn);el('small',{textContent:'Золото'},w)}
   else if(c.shard){shardCell(w,c.shard,fn);el('span',{textContent:'Осколок Ашгара'},w).style.color=RANKS[6].c;el('small',{textContent:'Ранг S'},w)}
+  else if(c.scroll!=null){scrollCell(w,c.scroll,c.n||1,fn);el('span',{textContent:SCROLL_NAME[c.scroll]},w).style.color=RANKS[c.scroll].c;el('small',{textContent:`Заточка · ${RANKS[c.scroll].name}`},w)}
   else{const v=ITEMS[c.id];cell(w,c.id,'',false,fn);const n=el('span',{textContent:v.name},w);n.style.color=RANKS[v.r].c;el('small',{textContent:`${RANKS[v.r].name} · ур. ${v.lvl}`},w)}});
  el('button',{className:'big pri',textContent:'Забрать всё',onclick:()=>{for(const c of[...l.cells])take(c);save();done()}},b)}
-/* поиск пути (в ширину) */
-function path(sx,sy,tx,ty,near){const q=[[sx,sy]],from=new Map([[sx+sy*MW,null]]);let best=sx+sy*MW,bd=1e9;
- while(q.length){const[x,y]=q.shift(),d=Math.hypot(x-tx,y-ty),k=x+y*MW;if(d<bd){bd=d;best=k}if(near?d<=1.01:d===0){best=k;break}
-  for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const a=x+dx,b=y+dy,n=a+b*MW;if(a<0||b<0||a>=MW||b>=MH||solid[b][a]||from.has(n))continue;from.set(n,k);q.push([a,b])}}
- const out=[];for(let k=best;from.get(k)!==null;k=from.get(k))out.unshift({x:(k%MW+.5)*T,y:((k/MW|0)+.6)*T});return out}
+/* поиск пути: быстрый 8-направленный A* с обходом зон агро мобов, сглаживанием и точной конечной точкой */
+function path(sx,sy,tx,ty,near,opts){
+ const W0=MW,H0=MH,sz=W0*H0;
+ if(sx<0||sy<0||sx>=W0||sy>=H0||tx<0||ty<0||tx>=W0||ty>=H0)return[];
+ const avoid=opts&&opts.avoidMobs,ign=opts&&opts.ignoreMob;
+ let risk=null;
+ if(avoid&&mobs.length){
+  risk=new Float32Array(sz);
+  for(let i=0;i<mobs.length;i++){
+   const w=mobs[i];if(w.dead||w===ign||w.angry)continue;
+   const mx=w.x/T,my=w.y/T;
+   const x0=Math.max(0,Math.floor(mx-4.2)),x1=Math.min(W0-1,Math.ceil(mx+4.2));
+   const y0=Math.max(0,Math.floor(my-4.2)),y1=Math.min(H0-1,Math.ceil(my+4.2));
+   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+    const dp=Math.hypot((x+.5)*T-w.x,(y+.5)*T-w.y);
+    if(dp<44){const p=15+(44-dp)*.25,idx=x+y*W0;if(p>risk[idx])risk[idx]=p}
+    else if(dp<64){const p=2.5+(64-dp)*.16,idx=x+y*W0;if(p>risk[idx])risk[idx]=p}}}}
+ const DIRS=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.4142],[-1,1,1.4142],[1,-1,1.4142],[-1,-1,1.4142]];
+ const sk=sx+sy*W0,tk=tx+ty*W0;
+ const gScore=new Float32Array(sz);gScore.fill(1e9);gScore[sk]=0;
+ const parent=new Int32Array(sz);parent.fill(-1);
+ const closed=new Uint8Array(sz);
+ const heur=(x,y)=>{const dx=Math.abs(x-tx),dy=Math.abs(y-ty);return dx+dy+(1.4142-2)*Math.min(dx,dy)};
+ /* компактная двоичная мин-куча */
+ const hK=[sk],hF=[heur(sx,sy)];
+ const hPush=(k,f)=>{let i=hK.length;hK.push(k);hF.push(f);while(i>0){const p=(i-1)>>1;if(hF[p]<=f)break;hK[i]=hK[p];hF[i]=hF[p];i=p}hK[i]=k;hF[i]=f};
+ const hPop=()=>{const top=hK[0],lk=hK.pop(),lf=hF.pop();if(hK.length){let i=0;const len=hK.length;
+  while(true){let l=i*2+1,r=l+1,m=i;if(l<len&&hF[l]<hF[m])m=l;if(r<len&&hF[r]<hF[m])m=r;if(m===i)break;
+   hK[i]=hK[m];hF[i]=hF[m];i=m}hK[i]=lk;hF[i]=lf}return top};
+ let best=sk,bd=1e9,iters=0,reached=false;
+ while(hK.length&&iters++<2400){
+  const k=hPop();if(closed[k])continue;closed[k]=1;
+  const x=k%W0,y=(k/W0)|0,d=Math.hypot(x-tx,y-ty);
+  if(d<bd){bd=d;best=k}
+  if(near?d<=1.15:k===tk){best=k;reached=true;break}
+  const gk=gScore[k];
+  for(let di=0;di<8;di++){
+   const[dx,dy,cost]=DIRS[di],a=x+dx,b=y+dy;
+   if(a<0||b<0||a>=W0||b>=H0||solid[b][a])continue;
+   /* не срезаем углы стен и домов */
+   if(dx&&dy&&(solid[y][a]||solid[b][x]))continue;
+   const n=a+b*W0;if(closed[n])continue;
+   const ng=gk+cost+(risk?risk[n]:0);
+   if(ng<gScore[n]){gScore[n]=ng;parent[n]=k;hPush(n,ng+heur(a,b))}}}
+ const raw=[];for(let k=best;k!==sk&&k>=0;k=parent[k])raw.unshift({x:(k%W0+.5)*T,y:((k/W0|0)+.6)*T});
+ if(reached&&!near&&opts&&opts.endPos&&free(opts.endPos.x,opts.endPos.y)){
+  if(raw.length)raw[raw.length-1]={x:opts.endPos.x,y:opts.endPos.y};else raw.push({x:opts.endPos.x,y:opts.endPos.y})}
+ if(raw.length<=1)return raw;
+ /* безопасное сглаживание прямой видимости: убираем «лесенку», не заходя в зоны риска мобов */
+ const segRisk=(x1,y1,x2,y2)=>{
+  const len=Math.hypot(x2-x1,y2-y1),steps=Math.max(1,Math.ceil(len/7));
+  let mx=0;
+  for(let i=0;i<=steps;i++){const q=i/steps,px=x1+(x2-x1)*q,py=y1+(y2-y1)*q;
+   const tx0=px/T|0,ty0=py/T|0;
+   if(tx0<0||ty0<0||tx0>=W0||ty0>=H0||solid[ty0][tx0])return 1e9;
+   if(risk){const r=risk[tx0+ty0*W0];if(r>mx)mx=r}}
+  return mx};
+ const out=[];let cur={x:P.x,y:P.y},i=0;
+ if(opts&&opts.from){cur=opts.from}
+ while(i<raw.length){
+  let far=i;
+  for(let j=Math.min(raw.length-1,i+10);j>i;j--){
+   /* не позволяем срезке заходить в зону агро, если сам путь её обходит */
+   let maxOnPath=0;
+   if(risk)for(let m=i;m<=j;m++){const rx=raw[m].x/T|0,ry=raw[m].y/T|0;const rv=risk[rx+ry*W0];if(rv>maxOnPath)maxOnPath=rv}
+   const sr=segRisk(cur.x,cur.y,raw[j].x,raw[j].y);
+   if(sr<1e8&&(!risk||sr<=maxOnPath+.5)){far=j;break}}
+  out.push(raw[far]);cur=raw[far];i=far+1}
+ return out}
 
 /* ===== БОЙ ===== */
 const fx=[],totems=[];
@@ -5091,7 +5185,7 @@ const num=(x,y,t,c,kind)=>{const s=String(t),k=kind||(c==='#ffd23c'||s.endsWith(
  fx.push({x,y,t:s,c,kind:k,life:maxLife,maxLife,vx,vy})};
 let toastT=0;function toast(t,c){const e=$('toast');e.textContent=t;e.style.color=c||'';toastT=3.5}
 const $=id=>document.getElementById(id);
-function give(i,force){if(!i||has(i))return true;const b=bag();let j=b.indexOf(null);if(j<0){if(!force)return false;for(let n=0;n<5;n++)b.push(null);j=b.length-5}b[j]=i;return true}
+function give(i,force){if(!i||has(i))return true;const b=bag();let j=b.indexOf(null);if(j<0){if(!force)return false;for(let n=0;n<6;n++)b.push(null);j=b.length-6}b[j]=i;return true}
 function levelUp(){let up=false;while(S.lvl<MAXLV&&S.xp>=xpNeed(S.lvl)){S.xp-=xpNeed(S.lvl);S.lvl++;up=true}if(S.lvl>=MAXLV)S.xp=0;if(up){P.hp=maxHp();P.mp=maxMp()}return up}
 function hurt(w,d,c){if(w.dead||w.ret)return;const wasCrit=isCrit;d*=1+(pv('day')*(1-LIGHT.n)+pv('night')*LIGHT.n)/100;d=Math.max(1,Math.round(d));const vp=pv('vamp');if(vp&&P.hp>0)P.hp=Math.min(maxHp(),P.hp+d*vp/100);w.hp-=d;w.angry=1;vfxHit(w.x+(Math.random()*6-3),w.y-Math.max(10,w.r*.9),c,wasCrit);AUDIO.sfxHit(wasCrit,w.boss||w.raid);num(w.x+(Math.random()*10-5),w.y-18,wasCrit?d+'!':d,c||'#fff');isCrit=false;
  if(w.hp<=0){Object.assign(w,{dead:w.raid?120:w.boss?45:20,stun:0,slow:0,dot:0,ret:0,retT:0,angry:0});if(P.target===w)P.target=null;AUDIO.sfxKill(!!w.boss,!!w.raid);const gold=Math.round((4+w.lv*2+Math.random()*9)*(w.raid?40:w.boss?10:1));S.xp+=Math.round(w.xp*(S.xpBuff>0?XP_BUFF_MULT:1));
@@ -5259,7 +5353,7 @@ function unequip(slot){const b=bag(),j=b.indexOf(null);if(j<0){invMsg='Сумк�
 function sellAt(i){const b=bag(),id=b[i],p=sellPrice(id);S.gold+=p;b[i]=null;sel=null;invMsg=`Продано: ${ITEMS[id].name} за ${fmtGold(p)} зол.`;AUDIO.sfxCoin();save()}
 function cell(parent,id,label,on,fn){const c=el('button',{className:'cell',onclick:fn},parent);c.setAttribute('aria-pressed',!!on);
  if(id){const v=ITEMS[id];c.style.borderColor=RANKS[v.r].c;c.style.setProperty('--rc',RANKS[v.r].c);if(v.r===6)c.classList.add('is-s');else if(v.r===5)c.classList.add('is-myth');c.append(icon(id));c.title=v.name;if(S.up[id]&&v.slot==='weapon')el('span',{textContent:'+'+S.up[id]},c);if(v.lvl>S.lvl)c.classList.add('low')}else el('small',{textContent:label||''},c);return c}
-function inventory(){const y=$('sbody').scrollTop,b=sheet('Инвентарь: '+cls().name),stage=el('div',{id:'stage'},b),paper=el('div',{id:'paper'},stage),L=el('div',{className:'col'},paper),mid=el('div',{id:'mid'},paper),Rr=el('div',{className:'col'},paper);
+function inventory(){const y=$('sbody').scrollTop,b=sheet('Инвентарь: '+cls().name,'inv'),stage=el('div',{id:'stage'},b),paper=el('div',{id:'paper'},stage),L=el('div',{className:'col'},paper),mid=el('div',{id:'mid'},paper),Rr=el('div',{className:'col'},paper);
  const pick=(s,col)=>cell(col,S.eq[s],SLOT_NAME[s],sel&&sel.k==='e'&&sel.slot===s,()=>{sel=S.eq[s]?{k:'e',slot:s}:null;inventory()});
  EQL.forEach(s=>pick(s,L));slotsOf().filter(s=>!EQL.includes(s)).forEach(s=>pick(s,Rr));
  const dc=el('canvas',{id:'doll',width:FW*2,height:FH*2,title:'Нажми, чтобы повернуть',onclick:()=>dollDir=(dollDir+1)%4},mid);dolls.push({cnv:dc,look:S,turn:1});
@@ -5278,6 +5372,8 @@ function inventory(){const y=$('sbody').scrollTop,b=sheet('Инвентарь: '
  invMsg='';
  const bg=padBag(bag());el('div',{className:'bagh',innerHTML:`<span>Сумка ${bg.filter(Boolean).length}/${bg.length}</span><span class="goldp">${COIN_SVG}${fmtGold(S.gold)}</span>`},b);
  const grid=el('div',{id:'bagg'},b);bg.forEach((id,i)=>cell(grid,id,'',sel&&sel.k==='b'&&sel.i===i,()=>{sel=id?{k:'b',i}:null;inventory()}));
+ const ownedScrolls=[0,1,2,3,4,5,6].filter(r=>scrollsOf(r)>0);
+ if(ownedScrolls.length){const sr=el('div',{className:'scrolls-bar'},b);ownedScrolls.forEach(r=>{const p=el('span',{className:'sc-pill',title:`${SCROLL_NAME[r]} (боссы ${SCROLL_RANGES[r]})`},sr);p.style.borderColor=RANKS[r].c;p.style.color=RANKS[r].c;p.append(scrollIcon(r,48));el('b',{textContent:'×'+scrollsOf(r)},p)})}
  b.scrollTop=y}
 function openStats(){const y=$('sbody').scrollTop,b=sheet('Характеристики: '+cls().name),C=cls();
  const need=S.lvl>=MAXLV?'максимум':`${S.xp}/${xpNeed(S.lvl)}`;
@@ -5469,14 +5565,34 @@ function questDialog(){const q=S.q[S.cls],Qq=QUESTS[q.i],b=sheet(curNpc?curNpc.n
 let smithMsg='',smithColor='';
 function smithy(){const y=$('sbody').scrollTop,b=sheet((curNpc?curNpc.name:'Кузнец')+': заточка'),id=S.eq.weapon;
  if(!id){el('p',{textContent:'Надень оружие, и я им займусь.'},b);return}
- const v=ITEMS[id],n=upOf(id),top=el('div',{id:'smithrow'},b);
+ const v=ITEMS[id],r=v.r,R=RANKS[r],n=upOf(id),top=el('div',{id:'smithrow'},b);
  dolls.push({cnv:el('canvas',{id:'forge',width:(FW+32)*2,height:(FH+32)*2},top),look:S,up:true});
  itemRow(b,id,'В руках',()=>{},true);
  el('p',{textContent:smithMsg||'Заточка усиливает оружие и зажигает клинок: синий → фиолетовый → пылающий алый (+12).'},b).style.color=smithColor;
  if(n>=MAXUP)el('p',{textContent:`Оружие заточено на +${MAXUP}. Выше некуда.`},b);
- else{const cost=upCost(id,n),ch=UP_CHANCE[n];el('p',{textContent:`+${n} → +${n+1}: атака ${upAtk(id,n)} → ${upAtk(id,n+1)}. Шанс ${ch}%, цена ${fmtGold(cost)} зол. (у тебя ${fmtGold(S.gold)}). ${n>=6?'При неудаче заточка упадёт на 1.':'При неудаче заточка сохранится.'}`},b);
-  el('button',{id:'sharpen',textContent:'Заточить',disabled:S.gold<cost,onclick:()=>{S.gold-=cost;
-   if(Math.random()*100<ch){S.up[id]=n+1;smithMsg=`Успех: теперь +${n+1}`;smithColor=glowPal(ITEMS[id].r===6)[n+1];AUDIO.sfxForge(true)}else{S.up[id]=n>=6?n-1:n;smithMsg=n>=6?`Неудача: заточка упала до +${n-1}`:'Неудача, золото потрачено';smithColor='var(--hp)';AUDIO.sfxForge(false)}save();smithy()}},b)}
+ else{const cost=upCost(id),ch=UP_CHANCE[n],sc=scrollsOf(r),okGold=S.gold>=cost,okScr=sc>=1;
+  const req=el('div',{className:'smith-req'},b);
+  req.append(scrollIcon(r,64));
+  const ri=el('div',{},req);
+  el('b',{textContent:`+${n} → +${n+1} · атака ${upAtk(id,n)} → ${upAtk(id,n+1)}`},ri);
+  el('small',{innerHTML:`Нужен: <span style="color:${R.c}">${SCROLL_NAME[r]}</span> (есть <b style="color:${okScr?'#80f09e':'var(--hp)'}">${sc}</b>)`},ri);
+  el('small',{innerHTML:`Цена: <b style="color:${okGold?'#f5dc96':'var(--hp)'}">${fmtGold(cost)}</b> монет (есть ${fmtGold(S.gold)}) · шанс ${ch}%`},ri);
+  el('small',{textContent:n>=6?'При неудаче заточка упадёт на 1.':'При неудаче заточка сохранится.'},ri);
+  el('button',{id:'sharpen',textContent:!okScr?`Нет свитка (${R.name})`:!okGold?'Не хватает монет':'Заточить',disabled:!okGold||!okScr,onclick:()=>{
+   if(scrollsOf(r)<1||S.gold<cost)return;
+   S.gold-=cost;addScroll(r,-1);
+   if(Math.random()*100<ch){S.up[id]=n+1;smithMsg=`Успех: теперь +${n+1}`;smithColor=glowPal(r===6)[n+1];AUDIO.sfxForge(true)}
+   else{S.up[id]=n>=6?n-1:n;smithMsg=n>=6?`Неудача: заточка упала до +${n-1}`:'Неудача: свиток и монеты потрачены';smithColor='var(--hp)';AUDIO.sfxForge(false)}
+   save();smithy()}},b)}
+ /* краткая таблица своих свитков и откуда падают */
+ el('h3',{textContent:'Свитки заточки (50% с боссов, 1–2 шт.)'},b);
+ const st=el('div',{className:'scroll-list'},b);
+ for(let i=0;i<7;i++){const Ri=RANKS[i],row=el('div',{className:'sc-row'+(i===r?' cur':'')},st);
+  row.append(scrollIcon(i,48));
+  const inf=el('div',{},row);
+  el('span',{textContent:SCROLL_NAME[i]},inf).style.color=Ri.c;
+  el('small',{textContent:`Боссы ${SCROLL_RANGES[i]} · ${UP_COST[i]} монет`},inf);
+  el('b',{textContent:scrollsOf(i)+' шт.'},row).style.color=scrollsOf(i)>0?Ri.c:'#7c7162'}
  b.scrollTop=y}
 /* ===== МИР: карта, телепорты, привязка, корабль ===== */
 const zlv=z=>z.lv[0]===z.lv[1]?`${z.lv[0]}`:`${z.lv[0]}–${z.lv[1]}`;
@@ -5548,9 +5664,12 @@ _on(C,'pointerdown',e=>{const r=C.getBoundingClientRect(),x=(e.clientX-r.left)*d
  const w=mobs.find(w=>!w.dead&&Math.abs(w.x-x)<w.r+7&&Math.abs(w.y-w.r-y)<w.r+6),n=NPCS.find(n=>Math.abs(n.x-x)<13&&y>n.y-42&&y<n.y+6);
  if(w){P.target=w;P.path=[];return}
  const lb=loot.find(l=>Math.abs(l.x-x)<12&&y>l.y-16&&y<l.y+8);
- if(lb){if(dist(lb,P)<34)openLoot(lb);else{P.lootGo=lb;P.path=path(sx,sy,lb.x/T|0,lb.y/T|0,true)}return}
- if(n){P.talk=n;P.path=path(sx,sy,n.x/T|0,n.y/T|0,true);return}
- const tx=Math.max(0,Math.min(MW-1,x/T|0)),ty=Math.max(0,Math.min(MH-1,y/T|0));P.path=path(sx,sy,tx,ty);fx.push({mark:1,x:(tx+.5)*T,y:(ty+.5)*T,life:.5})});
+ if(lb){if(dist(lb,P)<34)openLoot(lb);else{P.lootGo=lb;P.path=path(sx,sy,lb.x/T|0,lb.y/T|0,true,{avoidMobs:true,from:{x:P.x,y:P.y}})}return}
+ if(n){P.talk=n;P.path=path(sx,sy,n.x/T|0,n.y/T|0,true,{avoidMobs:true,from:{x:P.x,y:P.y}});return}
+ const tx=Math.max(0,Math.min(MW-1,x/T|0)),ty=Math.max(0,Math.min(MH-1,y/T|0));
+ const endPos=free(x,y)?{x,y}:null;
+ P.path=path(sx,sy,tx,ty,false,{avoidMobs:true,from:{x:P.x,y:P.y},endPos});
+ fx.push({mark:1,x:endPos?endPos.x:(tx+.5)*T,y:endPos?endPos.y:(ty+.5)*T,life:.5})});
 const keys={};_on(window,'keydown',e=>{if(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'))return;if(!$('select').hidden)return;keys[e.code]=1;if(/^Digit[1-6]$/.test(e.code)&&!open)cast(+e.code[5]-1);if(e.code==='KeyI')toggle('Инвентарь',inventory);if(e.code==='Escape')shut()});
 _on(window,'keyup',e=>{keys[e.code]=0});_on(window,'blur',()=>{for(const k in keys)keys[k]=0});
 
@@ -5577,9 +5696,13 @@ function update(dt){
  else if(!P.chan){const t=P.target;
   if(t&&!t.dead){const d=dist(t,P),range=cls().range;
    if(d<range+t.r-10){P.path=[];face(t.x,t.y);if(P.cd<=0){P.cd=cls().cd/(1+buff('haste'));P.swing=P.swingMax=.5;P.swingSeq=(P.swingSeq||0)+1;if(onlineHooks.onImmediateAction)onlineHooks.onImmediateAction();P.hitQ={t,at:.5*.46,fn:()=>{AUDIO.sfxAttack(S.cls,range>30);if(range>30)attackFx(t,true);else attackFx(t,false);strike(t,1,{})}}}}
-   else if(!P.path.length||(P.re=(P.re||0)-dt)<0){P.re=.4;P.path=path(P.x/T|0,P.y/T|0,t.x/T|0,t.y/T|0,true);if(!P.path.length)P.path=[{x:t.x,y:t.y}]}}
+   else if(!P.path.length||(P.re=(P.re||0)-dt)<0){P.re=.4;P.path=path(P.x/T|0,P.y/T|0,t.x/T|0,t.y/T|0,true,{avoidMobs:true,ignoreMob:t,from:{x:P.x,y:P.y}});if(!P.path.length)P.path=[{x:t.x,y:t.y}]}}
   if(P.path.length){const n=P.path[0],dx=n.x-P.x,dy=n.y-P.y,d=Math.hypot(dx,dy);
-   if(d<=sp){P.x=n.x;P.y=n.y;P.path.shift()}else{P.x+=dx/d*sp;P.y+=dy/d*sp;face(n.x,n.y)}moving=true}
+   if(d<=sp){if(free(n.x,n.y)){P.x=n.x;P.y=n.y}P.path.shift()}
+   else{const nx=P.x+dx/d*sp,ny=P.y+dy/d*sp;
+    if(free(nx,P.y))P.x=nx;if(free(P.x,ny))P.y=ny;
+    if(Math.hypot(P.x-px0,P.y-py0)<sp*.15)P.path.shift();
+    face(n.x,n.y)}moving=true}
   else if(P.talk){const n=P.talk;P.talk=null;if(dist(n,P)<30){face(n.x,n.y);dialog(n)}}
   else if(P.lootGo){const l=P.lootGo;P.lootGo=null;if(loot.includes(l)&&dist(l,P)<40)openLoot(l)}}
  P.vx=dt>0?(P.x-px0)/dt:0;P.vy=dt>0?(P.y-py0)/dt:0;
@@ -5689,7 +5812,7 @@ function drawMobAura(w,t,front){
 }
 function drawLootGlow(l,t){
  const hasShard=l.cells.some(c=>c.shard);
- const maxR=l.cells.reduce((m,c)=>c.id?Math.max(m,ITEMS[c.id]?.r??0):m,-1);
+ const maxR=l.cells.reduce((m,c)=>c.id?Math.max(m,ITEMS[c.id]?.r??0):c.scroll!=null?Math.max(m,c.scroll):m,-1);
  if(maxR<3&&!hasShard)return;
  const isS=maxR===6||hasShard,col=isS?'#ff3b2f':RANKS[maxR].c,p=.5+.5*Math.sin(t*(isS?4.2:2.8)+l.x);
  ctx.save();ctx.globalCompositeOperation='lighter';

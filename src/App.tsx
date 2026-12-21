@@ -61,7 +61,7 @@ export default function App() {
   const cloudReadyRef = useRef(false);
   const enteredRef = useRef(false);
   const userRef = useRef<User | null>(null);
-  const pushPresenceRef = useRef<(force?: boolean) => void>(() => {});
+  const pushPresenceRef = useRef<(force?: boolean, immediateZone?: boolean) => void>(() => {});
   userRef.current = user;
 
   // Merged chat feed (server messages + optimistic local echoes + live bot activity)
@@ -121,7 +121,7 @@ export default function App() {
         setCurrentZone(z);
         setBotsInZone(api.getBotsInZoneCount(z));
         setBotsSummary(api.getBotsSummary());
-        pushPresenceRef.current(true);
+        pushPresenceRef.current(true, true);
       },
       onSelectToggle: (sel) => {
         setInSelect(sel);
@@ -257,7 +257,7 @@ export default function App() {
       return;
     }
 
-    const pushPresence = (force = false) => {
+    const pushPresence = (force = false, immediateZone = false) => {
       const api = apiRef.current;
       if (!api) return;
       const st = api.getPlayerState();
@@ -274,8 +274,9 @@ export default function App() {
         st.dir !== lastSentDirRef.current ||
         st.swing !== lastSentSwingRef.current;
 
-      if (!force && !stateChanged && sig === lastSentSigRef.current && elapsed < 18000) return;
-      if (!force && !stateChanged && elapsed < 420) return;
+      if (!immediateZone && elapsed < 650) return;
+      if (!force && !stateChanged && sig === lastSentSigRef.current && elapsed < 20000) return;
+      if (!force && !stateChanged && elapsed < 1000) return;
 
       lastSentSigRef.current = sig;
       lastSentMoveRef.current = st.moving;
@@ -303,12 +304,14 @@ export default function App() {
         swing: st.swing,
         vx: st.vx,
         vy: st.vy,
+      }).catch(() => {
+        // Presence is best-effort; avoid crashing the app on transient quota/rate limits
       });
     };
 
     pushPresenceRef.current = pushPresence;
-    pushPresence(true);
-    const id = window.setInterval(() => pushPresence(false), 450);
+    pushPresence(true, true);
+    const id = window.setInterval(() => pushPresence(false), 1000);
 
     const handleBeforeUnload = () => {
       void clearPresence(user.uid);
