@@ -77,17 +77,17 @@ img {
   background: var(--bg);
   border-inline: 1px solid #221d17;
 }
-.body, #select, #sfoot {
+.body, #select, .sel-scroll, #sfoot {
   scrollbar-width: thin;
   scrollbar-color: #6b5a42 #100d0a;
 }
-.body::-webkit-scrollbar, #select::-webkit-scrollbar, #sfoot::-webkit-scrollbar {
+.body::-webkit-scrollbar, #select::-webkit-scrollbar, .sel-scroll::-webkit-scrollbar, #sfoot::-webkit-scrollbar {
   width: 5px;
 }
-.body::-webkit-scrollbar-track, #select::-webkit-scrollbar-track, #sfoot::-webkit-scrollbar-track {
+.body::-webkit-scrollbar-track, #select::-webkit-scrollbar-track, .sel-scroll::-webkit-scrollbar-track, #sfoot::-webkit-scrollbar-track {
   background: #0c0a08;
 }
-.body::-webkit-scrollbar-thumb, #select::-webkit-scrollbar-thumb, #sfoot::-webkit-scrollbar-thumb {
+.body::-webkit-scrollbar-thumb, #select::-webkit-scrollbar-thumb, .sel-scroll::-webkit-scrollbar-thumb, #sfoot::-webkit-scrollbar-thumb {
   background: linear-gradient(180deg, #7a684e, #4a3f30);
   border-radius: 1px;
 }
@@ -1431,39 +1431,69 @@ button.big {
   position: absolute;
   inset: 0;
   z-index: 9;
-  background: radial-gradient(ellipse at 50% 15%, #231d16 0%, #100d0a 55%, #070604 100%);
+  overflow: hidden;
+  background: #0a1426;
+}
+.sel-bg {
+  position: absolute;
+  inset: -14px;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(6, 16, 36, 0.56) 0%, rgba(10, 18, 34, 0.48) 42%, rgba(6, 10, 20, 0.84) 100%),
+    radial-gradient(ellipse at 50% 24%, rgba(100, 152, 220, 0.14), rgba(4, 8, 18, 0.72) 72%),
+    url('./assets/images/l2_harbor_login_1797789347398.jpg') center 44% / cover no-repeat;
+  filter: blur(2.5px) saturate(0.92);
+  transform: scale(1.04);
+  animation: selHarborDrift 30s ease-in-out infinite;
+  will-change: transform;
+}
+@keyframes selHarborDrift {
+  0% { transform: scale(1.04) translate3d(0%, 0%, 0); }
+  50% { transform: scale(1.09) translate3d(-1.1%, -0.8%, 0); }
+  100% { transform: scale(1.04) translate3d(0%, 0%, 0); }
+}
+.sel-scroll {
+  position: relative;
+  z-index: 2;
+  height: 100%;
   overflow-y: auto;
-  padding-block: 18px;
+  padding-block: 16px;
   padding-left: max(12px, env(safe-area-inset-left, 0px));
   padding-right: max(12px, env(safe-area-inset-right, 0px));
 }
 .selw h1 {
   font-family: var(--font-serif);
   font-weight: 700;
-  font-size: 32px;
-  letter-spacing: 0.05em;
-  color: var(--l2-gold-hi);
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+  font-size: 30px;
+  letter-spacing: 0.08em;
+  color: #f4f7ff;
+  text-shadow:
+    0 2px 6px rgba(0, 8, 24, 0.94),
+    0 0 16px rgba(152, 204, 255, 0.45),
+    0 0 28px rgba(32, 92, 180, 0.32);
   text-align: center;
   margin: 4px 0 4px;
 }
 .selw > p {
-  color: var(--l2-dim);
+  color: rgba(226, 236, 252, 0.82);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
   text-align: center;
-  font-size: 12.5px;
-  margin: 0 0 14px;
+  font-size: 12px;
+  margin: 0 0 12px;
 }
 .hcard {
   position: relative;
   display: flex;
   gap: 10px;
   align-items: center;
-  background: linear-gradient(180deg, #252019 0%, #16120e 100%);
-  border: 1px solid #7a6a54;
+  background: linear-gradient(180deg, rgba(20, 27, 42, 0.84) 0%, rgba(11, 16, 28, 0.9) 100%);
+  border: 1px solid rgba(168, 186, 212, 0.46);
   border-radius: 3px;
   padding: 9px;
   margin-bottom: 10px;
-  box-shadow: 0 0 0 1px #050403, inset 0 1px 0 rgba(235, 218, 184, 0.2), 0 6px 18px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(5px);
+  box-shadow: 0 0 0 1px rgba(4, 8, 16, 0.88), inset 0 1px 0 rgba(235, 242, 255, 0.2), 0 8px 22px rgba(0, 0, 0, 0.62);
 }
 .hcard canvas {
   width: 96px;
@@ -1471,8 +1501,8 @@ button.big {
   flex: none;
   background:
     var(--compass) no-repeat center 84% / 88px 30px,
-    radial-gradient(ellipse at 50% 60%, #2a231c, #0d0a08);
-  border: 1px solid #4d4338;
+    radial-gradient(ellipse at 50% 62%, rgba(76, 108, 152, 0.42), rgba(10, 14, 24, 0.9));
+  border: 1px solid rgba(140, 164, 198, 0.4);
   border-radius: 2px;
 }
 .hinfo {
@@ -2211,7 +2241,7 @@ h3 {
 }
 
 /* ===== Compact 4x2 Character Creation (all 8 models visible without scrolling) ===== */
-#select.sel-compact {
+#select.sel-compact .sel-scroll {
   padding-block: 8px;
   display: flex;
   flex-direction: column;
@@ -2228,20 +2258,30 @@ h3 {
 .card.card-mini {
   padding: 4px 2px 5px;
   gap: 1px;
-  background: linear-gradient(180deg, #241f18, #14110d);
-  border: 1px solid #594d3f;
+  background: linear-gradient(180deg, rgba(22, 30, 48, 0.84), rgba(11, 16, 28, 0.9));
+  border: 1px solid rgba(150, 172, 204, 0.44);
   border-radius: 2px;
+  backdrop-filter: blur(4px);
+  box-shadow: inset 0 1px 0 rgba(230, 240, 255, 0.14), 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+.card.card-mini[aria-pressed="true"] {
+  border-color: #f4d37e;
+  background: linear-gradient(180deg, rgba(44, 54, 78, 0.92), rgba(18, 25, 42, 0.94));
+  box-shadow: 0 0 12px rgba(244, 211, 126, 0.42), inset 0 0 10px rgba(244, 211, 126, 0.16);
 }
 .card.card-mini canvas {
   width: 66px;
   height: 66px;
   max-width: 100%;
   aspect-ratio: 1;
+  background: radial-gradient(ellipse at 50% 78%, rgba(128, 172, 224, 0.2), transparent 64%);
+  border-radius: 2px;
 }
 .card.card-mini b {
   font-family: var(--font-serif);
   font-size: 13px;
   line-height: 1.05;
+  color: #f4f7ff;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2250,19 +2290,21 @@ h3 {
 .card.card-mini small {
   font-size: 9px;
   line-height: 1.05;
-  color: var(--l2-dim);
+  color: rgba(206, 220, 242, 0.78);
 }
 .cls-info {
   margin: 7px 0 8px;
   padding: 6px 9px;
-  background: var(--l2-well);
-  border: 1px solid #4d4338;
+  background: linear-gradient(180deg, rgba(16, 23, 38, 0.84), rgba(10, 14, 24, 0.9));
+  border: 1px solid rgba(154, 176, 208, 0.42);
   border-radius: 2px;
+  backdrop-filter: blur(5px);
   min-height: 54px;
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 2px;
+  box-shadow: inset 0 1px 0 rgba(220, 236, 255, 0.14);
 }
 .cls-info-top {
   display: flex;
@@ -2273,21 +2315,21 @@ h3 {
 .cls-info-top b {
   font-family: var(--font-serif);
   font-size: 16px;
-  color: #f4e8ce;
+  color: #f4f7ff;
 }
 .cls-info-top span {
   font-size: 10.5px;
-  color: var(--l2-gold);
+  color: #f2cf78;
 }
 .cls-info small {
   font-size: 11px;
-  color: var(--l2-dim);
+  color: rgba(214, 226, 244, 0.82);
   line-height: 1.25;
 }
 .cls-info em {
   font-style: normal;
   font-size: 10.5px;
-  color: #dfc06c;
+  color: #f0cf7a;
 }
 .cls-hint {
   text-align: center;
@@ -2303,7 +2345,8 @@ h3 {
   width: 68px;
   font-size: 11.5px;
   font-weight: 700;
-  color: var(--l2-gold);
+  color: #f0d284;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.88);
 }
 .tabs.tabs-tight {
   flex: 1;
@@ -2314,11 +2357,22 @@ h3 {
   flex: 1;
   padding: 5px 6px;
   font-size: 12px;
+  background: linear-gradient(180deg, rgba(30, 42, 66, 0.88), rgba(15, 22, 38, 0.92));
+  border-color: rgba(156, 178, 210, 0.45);
+  color: #e8f0ff;
+}
+.tabs.tabs-tight button[aria-pressed="true"] {
+  border-color: #f2cf78;
+  color: #fff6dc;
+  background: linear-gradient(180deg, rgba(64, 54, 34, 0.92), rgba(34, 28, 18, 0.94));
 }
 .sel-row #nm {
   flex: 1;
   padding: 5px 8px;
   font-size: 13px;
+  background: rgba(10, 15, 26, 0.88);
+  border-color: rgba(154, 176, 208, 0.48);
+  color: #f4f7ff;
 }
 .tabs.sel-btns {
   margin-top: 8px;
@@ -2331,14 +2385,98 @@ h3 {
   font-size: 13.5px;
 }
 .cards.s-prev .card.card-mini {
-  border-color: rgba(255, 92, 92, 0.55);
-  box-shadow: inset 0 0 12px rgba(220, 48, 48, 0.14);
+  border-color: rgba(255, 92, 92, 0.65);
+  box-shadow: inset 0 0 14px rgba(220, 48, 48, 0.2), 0 0 8px rgba(255, 72, 60, 0.18);
 }
 .s-tier-btn[aria-pressed="true"] {
   background: linear-gradient(180deg, #6e2228, #3d1216) !important;
   border-color: #ff6e6e !important;
   color: #ffe8d2 !important;
-  box-shadow: 0 0 8px rgba(255, 72, 72, 0.32), inset 0 1px 0 rgba(255, 210, 190, 0.3);
+  box-shadow: 0 0 8px rgba(255, 72, 72, 0.36), inset 0 1px 0 rgba(255, 210, 190, 0.3);
+}
+
+/* ===== S-Grade & Mythic Item Glow (Bag, Equipment, Shops, Loot) ===== */
+@keyframes sGradePulse {
+  0%, 100% {
+    box-shadow:
+      0 0 6px rgba(255, 62, 42, 0.55),
+      inset 0 0 11px rgba(255, 68, 42, 0.42),
+      inset 0 1px 0 rgba(255, 228, 170, 0.42);
+  }
+  50% {
+    box-shadow:
+      0 0 13px rgba(255, 98, 52, 0.85),
+      0 0 4px rgba(255, 216, 120, 0.55),
+      inset 0 0 16px rgba(255, 86, 48, 0.62),
+      inset 0 1px 0 rgba(255, 240, 192, 0.68);
+  }
+}
+@keyframes sGradeSweep {
+  0% { transform: translateX(-140%) skewX(-24deg); opacity: 0; }
+  20% { opacity: 0.7; }
+  55% { transform: translateX(180%) skewX(-24deg); opacity: 0; }
+  100% { transform: translateX(180%) skewX(-24deg); opacity: 0; }
+}
+@keyframes sGradeFloat {
+  0%, 100% { transform: translateY(0px) scale(1); filter: drop-shadow(0 0 3px rgba(255, 96, 64, 0.55)); }
+  50% { transform: translateY(-2px) scale(1.03); filter: drop-shadow(0 0 6px rgba(255, 190, 110, 0.8)); }
+}
+.cell.is-s {
+  border-color: #ff5844 !important;
+  background: radial-gradient(ellipse at 50% 48%, #3c1412 0%, #1c0a0a 68%, #0e0606 100%);
+  animation: sGradePulse 2.4s ease-in-out infinite;
+}
+.cell.is-s::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 232, 168, 0.36) 50%, transparent 100%);
+  width: 48%;
+  animation: sGradeSweep 3.8s ease-in-out infinite;
+}
+.cell.is-s canvas {
+  animation: sGradeFloat 2.8s ease-in-out infinite;
+}
+.cell.is-s[aria-pressed="true"] {
+  outline: 1px solid #ffe8a8;
+  box-shadow:
+    0 0 15px rgba(255, 110, 62, 0.92),
+    inset 0 0 16px rgba(255, 120, 68, 0.65);
+}
+.cell.is-myth {
+  border-color: #ff4d5e;
+  box-shadow:
+    0 0 5px rgba(255, 77, 94, 0.38),
+    inset 0 0 10px rgba(255, 77, 94, 0.34);
+}
+.item.is-s {
+  position: relative;
+  overflow: hidden;
+  border-color: #ff5844 !important;
+  background: linear-gradient(180deg, #321414 0%, #1a0b0b 100%);
+  box-shadow: 0 0 9px rgba(255, 68, 44, 0.28), inset 0 1px 0 rgba(255, 224, 172, 0.24);
+}
+.item.is-s canvas,
+#detail .row.is-s canvas {
+  border-color: #ff6248;
+  background: radial-gradient(circle, #3f1814, #140808);
+  box-shadow: 0 0 10px rgba(255, 78, 46, 0.55), inset 0 0 8px rgba(255, 120, 64, 0.36);
+  animation: sGradeFloat 2.8s ease-in-out infinite;
+}
+.item.is-myth {
+  border-color: #ff4d5e;
+  box-shadow: 0 0 6px rgba(255, 77, 94, 0.2), inset 0 1px 0 rgba(255, 190, 200, 0.16);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sel-bg,
+  .cell.is-s,
+  .cell.is-s::after,
+  .cell.is-s canvas,
+  .item.is-s canvas,
+  #detail .row.is-s canvas {
+    animation: none;
+  }
 }
 
 
