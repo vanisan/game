@@ -148,7 +148,7 @@ export function ChatPanel({
               key={m.id}
               className={`ochat-msg ${m.uid === myUid ? 'mine' : ''}`}
             >
-              {channel === 'world' && m.channel === 'zone' && (
+              {channel === 'world' && (m.channel === 'zone' || m.uid.startsWith('bot_')) && (
                 <span className="ochat-ztag">[{getZoneName(m.zone)}]</span>
               )}
               <b style={{ color: CLASS_COLORS[m.cls] || '#dfc06c' }}>

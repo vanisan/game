@@ -59,8 +59,8 @@ service cloud.firestore {
     }
 
     function isValidPresence(data) {
-      return data.keys().hasAll(['uid', 'name', 'cls', 'lvl', 'zone', 'x', 'y', 'dir', 'flip', 'skin', 'hair', 'style', 'up', 'side', 'eq', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'name', 'cls', 'lvl', 'zone', 'x', 'y', 'dir', 'flip', 'skin', 'hair', 'style', 'up', 'side', 'eq', 'updatedAt'])
+      return data.keys().hasAll(['uid', 'name', 'cls', 'lvl', 'zone', 'x', 'y', 'dir', 'flip', 'skin', 'hair', 'style', 'up', 'side', 'eq', 'moving', 'swing', 'vx', 'vy', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'cls', 'lvl', 'zone', 'x', 'y', 'dir', 'flip', 'skin', 'hair', 'style', 'up', 'side', 'eq', 'moving', 'swing', 'vx', 'vy', 'updatedAt'])
         && data.uid is string && data.uid == request.auth.uid
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 20
         && data.cls is string && data.cls.size() <= 16 && isValidClass(data.cls)
@@ -76,6 +76,10 @@ service cloud.firestore {
         && data.up is number && data.up >= 0 && data.up <= 15
         && data.side is string && data.side.size() <= 10 && data.side in ['', 'hell', 'heaven']
         && isValidEqMap(data.eq)
+        && data.moving is bool
+        && data.swing is number && data.swing >= 0 && data.swing <= 1000000
+        && data.vx is number && data.vx >= -200 && data.vx <= 200
+        && data.vy is number && data.vy >= -200 && data.vy <= 200
         && data.updatedAt is timestamp;
     }
 
@@ -130,7 +134,7 @@ service cloud.firestore {
         && existing().uid == request.auth.uid
         && incoming().uid == existing().uid
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'cls', 'lvl', 'zone', 'x', 'y', 'dir', 'flip', 'skin', 'hair', 'style', 'up', 'side', 'eq', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'cls', 'lvl', 'zone', 'x', 'y', 'dir', 'flip', 'skin', 'hair', 'style', 'up', 'side', 'eq', 'moving', 'swing', 'vx', 'vy', 'updatedAt']);
       allow delete: if isSignedIn() && isValidId(uid) && existing().uid == request.auth.uid;
     }
 

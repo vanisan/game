@@ -1,5 +1,6 @@
 import { createVfxSystem } from './vfxSkills.js';
 import { createAudio } from './audio.js';
+import { createBotSystem } from './bots.js';
 
 let _started = false;
 
@@ -15,8 +16,10 @@ export function startGame(opts = {}) {
     getSlotsSnapshot: () => [null, null, null],
     applyCloudSlots: () => {},
     setOnlineHooks: () => {},
-    getPlayerState: () => ({ active: false, zone: 0, x: 0, y: 0, dir: 'd', flip: false, moving: false, name: '', cls: 'barb', lvl: 1, skin: 0, hair: 0, style: 0, up: 0, side: '', eq: {} }),
+    getPlayerState: () => ({ active: false, zone: 0, x: 0, y: 0, dir: 'd', flip: false, moving: false, swing: 0, vx: 0, vy: 0, name: '', cls: 'barb', lvl: 1, skin: 0, hair: 0, style: 0, up: 0, side: '', eq: {} }),
     setRemotePlayers: () => {},
+    getBotsInZoneCount: () => 0,
+    getTotalBotsCount: () => 0,
     getZoneName: () => '',
     showToast: () => {},
   };
@@ -3247,7 +3250,7 @@ styleSets();
 /* ===== ЗОНЫ, БОССЫ, ЗАДАНИЯ ===== */
 /* Карта мира. mobs: [имя, модель, уровень]; tp: цена открытия телепорта; biome: см. world.js */
 const ZONES=[
- {id:'vil',name:'Говорящий Остров',town:1,lv:[1,1],biome:'village',w:50,h:48,tp:0,tint:null},
+ {id:'vil',name:'Говорящий Остров',town:1,lv:[1,1],biome:'village',w:64,h:60,tp:0,tint:null},
  {id:'l1',name:'Ольховая опушка',lv:[1,4],biome:'meadow',w:30,h:34,tp:100,tint:null,mt:null,mobs:[['Волк','wolf',2],['Бурый медведь','bear',4]],boss:['Вожак стаи',6]},
  {id:'l2',name:'Тихий бор',lv:[5,8],biome:'pine',w:30,h:34,tp:200,tint:null,mt:null,mobs:[['Бурый медведь','bear',6],['Орк-разведчик','orc',8]],boss:['Бурый хозяин',10]},
  {id:'l3',name:'Рыжая роща',lv:[9,12],biome:'autumn',w:30,h:34,tp:300,tint:'#ffcf8a',mt:null,mobs:[['Саблезубый тигр','tiger',10],['Орк-налётчик','orc',12]],boss:['Полосатый царь',14]},
@@ -4190,58 +4193,84 @@ function tiHouse(w,kind='cottage'){
  else if(isArm){A.layer('#2c446a',a=>a.rect(dx-16,100,10,11),true);A.dot('#d8e2ee',dx-13,102,4,7)}
  return A.done()}
 
-function tiWall(dir='\\'){const W=46,H=58,A=pArt(W,H,1,0,12,1.25);
- const stDk='#40362f',stMd='#6a5c4f',plas='#cfc2aa',rfDk='#682e18',rfMd='#a04824',rfHi='#c66434';
- if(dir==='\\'){
-  A.layer('#181410',a=>a.poly([[0,16],[44,44],[46,40],[4,12]]),true);
-  A.layer(stMd,a=>a.poly([[0,16],[46,42],[46,34],[0,8]]));
-  A.layer(plas,a=>a.poly([[0,8],[46,34],[46,20],[0,-4]]));
-  A.layer(rfDk,a=>a.poly([[-2,-3],[48,22],[48,14],[-2,-10]]));
-  A.layer(rfMd,a=>a.poly([[-2,-5],[48,20],[48,14],[-2,-10]]),true);
-  A.layer(rfHi,a=>a.line(0,-8,46,16,2.2),true);
-  A.dot(stDk,18,12,3,18);A.dot(stDk,32,20,3,18);
- }else{
-  A.layer('#181410',a=>a.poly([[0,40],[44,12],[46,16],[2,44]]),true);
-  A.layer(stMd,a=>a.poly([[0,34],[46,8],[46,16],[0,42]]));
-  A.layer(plas,a=>a.poly([[0,20],[46,-4],[46,8],[0,34]]));
-  A.layer(rfDk,a=>a.poly([[-2,14],[48,-10],[48,-3],[-2,22]]));
-  A.layer(rfMd,a=>a.poly([[-2,14],[48,-10],[48,-5],[-2,20]]),true);
-  A.layer(rfHi,a=>a.line(0,16,46,-8,2.2),true);
-  A.dot(stDk,14,20,3,18);A.dot(stDk,28,12,3,18);
- }
+function tiWall(dir='\\'){
+ /* Точная геометрия 1:1 к шагу тайла (T=16 мир = 32 арт-пикс). Низ тайла на y=96, центр на (32,80).
+    Стыки соседей совпадают с точностью до 0 пикс — без разрывов, пил и обрезанных крыш! */
+ const W=64,H=96,A=pArt(W,H,1,0,0,1.25);
+ const stDk='#3c322b',stMd='#6a5b4d',stHi='#8b7b6a';
+ const plas='#d6c8ae',plasSh='#b3a388';
+ const oakDk='#2c1e15',oakMd='#4a3424';
+ const rfDk='#682d16',rfMd='#a24923',rfHi='#c96635';
+ const yL=dir==='\\'?62:96,yR=dir==='\\'?96:62;
+ const xL=dir==='\\'?14:15,xR=dir==='\\'?50:49;
+ /* лёгкое удлинение по касательной для идеальной бесшовной спайки сегментов */
+ const x0=xL,y0=yL,x1=xR,y1=yR;
+ /* мягкая тень вдоль подножия */
+ A.layer('#18130e',a=>a.poly([[x0-2,y0+1],[x1+2,y1+1],[x1+2,y1-6],[x0-2,y0-6]]),true);
+ /* нижний каменный цоколь (высота 15 арт-пикс) */
+ A.layer(stDk,a=>a.poly([[x0,y0],[x1,y1],[x1,y1-15],[x0,y0-15]]));
+ A.layer(stMd,a=>a.poly([[x0,y0-2],[x1,y1-2],[x1,y1-14],[x0,y0-14]]),true);
+ A.layer(stHi,a=>a.line(x0,y0-13,x1,y1-13,2),true);
+ /* средний светлый фахверковый пояс (высота 22 арт-пикс) */
+ A.layer(plasSh,a=>a.poly([[x0,y0-15],[x1,y1-15],[x1,y1-37],[x0,y0-37]]));
+ A.layer(plas,a=>a.poly([[x0,y0-16],[x1,y1-16],[x1,y1-36],[x0,y0-36]]),true);
+ /* дубовые вертикальные стойки */
+ const xm=(x0+x1)/2,ym=(y0+y1)/2;
+ A.layer(oakMd,a=>{a.rect(x0+7,(y0*.75+y1*.25)-36,2.8,22);a.rect(xm-1.4,ym-36,2.8,22);a.rect(x1-9,(y0*.25+y1*.75)-36,2.8,22)});
+ A.layer(oakDk,a=>a.line(x0,y0-15,x1,y1-15,2.4),true);
+ /* скатная терракотовая черепичная крыша (высота 14 арт-пикс, строго >= y=10) */
+ A.layer(rfDk,a=>a.poly([[x0,y0-35],[x1,y1-35],[x1,y1-49],[x0,y0-49]]));
+ A.layer(rfMd,a=>a.poly([[x0,y0-37],[x1,y1-37],[x1,y1-48],[x0,y0-48]]),true);
+ A.layer(rfHi,a=>a.line(x0,y0-46,x1,y1-46,2.6),true);
+ A.layer(oakDk,a=>a.line(x0,y0-35,x1,y1-35,2.2),true);
  return A.done()}
 
-function tiTurret(){const W=44,B=76,H=86,A=pArt(W,H,1,0,5,1.25),cx=22;
- A.layer('#181410',a=>a.ell(cx,B-5,18,5.5),true);
- A.layer('#5e5045',a=>a.rect(cx-12,34,24,38));
- A.layer('#857464',a=>a.rect(cx-11,36,8,34),true);
- A.layer('#cfc2aa',a=>a.rect(cx-13,26,26,11));
- A.layer('#3e2b1d',a=>a.rect(cx-14,35,28,3),true);
- A.dot('#221814',cx-2,48,4,8);
- A.layer('#6e3018',a=>a.poly([[cx-18,28],[cx,2],[cx+18,28]]));
- A.layer('#b25228',a=>a.poly([[cx-16,27],[cx,4],[cx-1,27]]),true);
- A.layer('#3e2b1d',a=>a.rect(cx-.8,-2,1.6,6),true,'metal');
+function tiTurret(){
+ /* Угловая сторожевая башня: стыкует 2 диагональные стены в вершинах ромба без щелей */
+ const W=56,B=96,H=98,A=pArt(W,H,1,0,0,1.25),cx=28;
+ A.layer('#18130e',a=>a.ell(cx,B-5,22,7),true);
+ A.layer('#40362e',a=>a.rect(cx-15,48,30,44));
+ A.layer('#68594c',a=>a.rect(cx-14,50,28,40),true);
+ A.layer('#8b7a69',a=>a.rect(cx-12,51,10,38),true);
+ A.layer('#cfc2aa',a=>a.rect(cx-16,32,32,17));
+ A.layer('#e4d7be',a=>a.rect(cx-14,34,11,13),true);
+ A.layer('#3a2719',a=>a.rect(cx-17,47,34,3.5),true);
+ A.layer('#221814',a=>a.poly([[cx-3,68],[cx-3,57],[cx,54],[cx+3,57],[cx+3,68]]),true);
+ A.layer('#682d16',a=>a.poly([[cx-22,35],[cx,4],[cx+22,35]]));
+ A.layer('#b25228',a=>a.poly([[cx-19,34],[cx,6],[cx-1,34]]),true);
+ A.layer('#d2703a',a=>a.line(cx-18,33,cx,7,2.2),true);
+ A.layer('#3e2b1d',a=>a.rect(cx-1,1,2,6),true,'metal');
  return A.done()}
 
-function tiGate(dir='\\'){const W=112,B=104,H=112,A=pArt(W,H,1,0,6,1.2),cx=56;
- /* парные угловые башенки ворот + надвратный деревянный фахверковый мост (можно пройти под ним!) */
- const tw=(x)=>{
-  A.layer('#181410',a=>a.ell(x,B-8,14,4.5),true);
-  A.layer('#64564a',a=>a.rect(x-10,44,20,48));
-  A.layer('#cfc2aa',a=>a.rect(x-11,32,22,14));
-  A.layer('#3e2b1d',a=>a.rect(x-12,44,24,3),true);
-  A.dot('#221814',x-2,56,4,9);
-  A.layer('#6e3018',a=>a.poly([[x-15,34],[x,10],[x+15,34]]));
-  A.layer('#b4542a',a=>a.poly([[x-13,33],[x,12],[x-1,33]]),true)};
- const dy=dir==='\\'?6:-6;
- tw(18);tw(94);
- /* деревянный крытый мост над проходом ворот */
- A.layer('#3a271b',a=>a.poly([[24,36],[88,36+dy],[88,52+dy],[24,52]]));
- A.layer('#cfc2aa',a=>a.poly([[24,38],[88,38+dy],[88,49+dy],[24,49]]),true);
- for(let x=30;x<=84;x+=9)A.layer('#463122',a=>a.rect(x,37+(x-24)/64*dy,2.5,14),true);
- A.layer('#6e3018',a=>a.poly([[20,38],[88,38+dy],[84,26+dy],[24,26]]));
- A.layer('#b4542a',a=>a.poly([[22,36],[86,36+dy],[82,27+dy],[26,27]]),true);
- A.layer('#2c1e16',a=>a.line(24,52,88,52+dy,3),true);
+function tiGate(dir='\\'){
+ /* Проходимые крытые надвратные мосты Talking Island на проёме 3x3 тайла.
+    Высота 180 даёт запас сверху под шпиль задней башни без обрезки.
+    Башни стоят ровно на концах соседних диагональных стен. */
+ const W=144,H=180,A=pArt(W,H,1,0,0,1.15);
+ const tA=dir==='\\'?[24,90]:[24,174];
+ const tB=dir==='\\'?[120,174]:[120,90];
+ const drawTw=([x,by])=>{
+  A.layer('#18130e',a=>a.ell(x,by-5,18,6),true);
+  A.layer('#42372f',a=>a.rect(x-13,by-48,26,44));
+  A.layer('#6b5c4e',a=>a.rect(x-12,by-46,24,40),true);
+  A.layer('#8e7e6c',a=>a.rect(x-10,by-44,8,38),true);
+  A.layer('#d4c7ae',a=>a.rect(x-14,by-62,28,15));
+  A.layer('#3b281a',a=>a.rect(x-15,by-49,30,3.2),true);
+  A.dot('#221814',x-2,by-32,4,9);
+  A.layer('#682d16',a=>a.poly([[x-19,by-60],[x,by-84],[x+19,by-60]]));
+  A.layer('#b25228',a=>a.poly([[x-16,by-61],[x,by-82],[x-1,by-61]]),true)};
+ /* задняя башня первой для правильного перекрытия */
+ if(dir==='\\'){drawTw(tA)}else{drawTw(tB)}
+ /* высоко приподнятый деревянный крытый мост над проходом (арка полностью открыта!) */
+ const x1=tA[0]+6,y1=tA[1]-52,x2=tB[0]-6,y2=tB[1]-52;
+ A.layer('#3a261a',a=>a.poly([[x1,y1-14],[x2,y2-14],[x2,y2+6],[x1,y1+6]]));
+ A.layer('#d4c7ae',a=>a.poly([[x1,y1-12],[x2,y2-12],[x2,y2+2],[x1,y1+2]]),true);
+ for(let i=1;i<6;i++){const q=i/6,px=x1+(x2-x1)*q,py=y1+(y2-y1)*q;A.layer('#463021',a=>a.rect(px-1.4,py-13,2.8,16),true)}
+ A.layer('#682d16',a=>a.poly([[x1-3,y1-12],[x2+3,y2-12],[x2+1,y2-24],[x1-1,y1-24]]));
+ A.layer('#b4542a',a=>a.poly([[x1-1,y1-13],[x2+1,y2-13],[x2,y2-22],[x1,y1-22]]),true);
+ A.layer('#2c1e15',a=>a.line(x1,y1+6,x2,y2+6,3.2),true);
+ /* передняя башня поверх края моста */
+ if(dir==='\\'){drawTw(tB)}else{drawTw(tA)}
  return A.done()}
 
 function tiLighthouse(){const W=116,B=192,H=214,A=pArt(W,H,1,0,10,1.15),cx=58;
@@ -4507,91 +4536,94 @@ function ringWall(m,gates,corner){const w=m.w,h=m.h,W=spr('wall',wallP),hit=(x,y
 const ex=(m,side,pos)=>{const Z=ZONES[m.i],e=Z.exits.find(q=>q.side===side);m.exits.push({...exitRect(side,pos,m.w,m.h),side,to:e.to})};
 const HC=['#2e3f56','#5e282a','#2a473f','#3c314a','#5a3b2a'],HW=['#9a948a','#8a8a94','#a09585','#7e808a'];
 const hs=(x,y,wd,i)=>obj(house(wd,HC[i%5],HW[i%4]),x,y,wd,4);
-/* 100% планировка Talking Island Village (Lineage 2): ромб со стенами, 4 воротами, морем на СВ, маяком на СЗ, обелиском и Храмом Эйнхасад */
-function genVillage(){const m=newMap(0);seed=1007;const w=50,h=48,CX=23,CY=25,R=16;
- ex(m,'e',20);
+/* Просторная 100% планировка Talking Island Village (64x60, R=22): ровные бесшовные стены, 4 крытых ворот, широкие проспекты, Обелиск и Храм Эйнхасад */
+function genVillage(){const m=newMap(0);seed=1007;const w=64,h=60,CX=31,CY=30,R=22;
+ ex(m,'e',28);
  /* береговая линия и море на северо-востоке + северная бухта за маяком */
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-  const cd=x*.85-y*1.05+(noise(x/5,y/5)-.5)*2.8;
-  if(cd>26.5)ground[y][x]='w';
-  else if(cd>23)ground[y][x]='d';
-  if(y<5&&x<20){const nc=y+(noise(x/3,y/3)-.5)*1.8;if(nc<2.6)ground[y][x]='w';else if(nc<4.1&&ground[y][x]!=='w')ground[y][x]='d'}}
+  const cd=x*.82-y*1.02+(noise(x/5.5,y/5.5)-.5)*2.6;
+  if(cd>33.5)ground[y][x]='w';
+  else if(cd>29.8)ground[y][x]='d';
+  if(y<6&&x<24){const nc=y+(noise(x/3,y/3)-.5)*1.6;if(nc<2.8)ground[y][x]='w';else if(nc<4.4&&ground[y][x]!=='w')ground[y][x]='d'}}
  /* каменистый холм под легендарный маяк Говорящего Острова (СЗ) */
- for(let y=5;y<=12;y++)for(let x=1;x<=10;x++){const a=(x-5.5)/4.4,b=(y-8.5)/3.2;if(a*a+b*b<=1)ground[y][x]='r'}
- /* ровные диагональные грунтовые дороги X-перекрёстка через все 4 ворот */
- const diag=(ax,ay,bx,by,wd=2.2)=>{const st=Math.max(Math.abs(bx-ax),Math.abs(by-ay))*4;
+ for(let y=5;y<=13;y++)for(let x=2;x<=12;x++){const a=(x-7)/4.8,b=(y-9)/3.4;if(a*a+b*b<=1)ground[y][x]='r'}
+ /* широкие диагональные дороги X-перекрёстка через все 4 ворот */
+ const diag=(ax,ay,bx,by,wd=2.5)=>{const st=Math.max(Math.abs(bx-ax),Math.abs(by-ay))*4;
   for(let i=0;i<=st;i++){const t=i/st,px=ax+(bx-ax)*t,py=ay+(by-ay)*t;
    for(let j=Math.floor(py-wd);j<=Math.ceil(py+wd);j++)for(let k=Math.floor(px-wd);k<=Math.ceil(px+wd);k++){
     if(j>=0&&k>=0&&j<h&&k<w&&ground[j][k]!=='w'&&Math.hypot(k-px,j-py)<=wd)ground[j][k]='p'}}};
- diag(1,6,15,17,1.9);diag(15,17,CX,CY,1.9);   /* СЗ дорога к маяку */
- diag(CX,CY,31,33,1.9);diag(31,33,43,46,1.9); /* ЮВ главная дорога */
- diag(1,40,15,33,1.8);diag(15,33,CX,CY,1.8);  /* ЮЗ дорога */
- diag(CX,CY,31,17,1.8);diag(31,17,49,21,2.0); /* СВ дорога к пляжу и выходу в опушку */
- /* центральная площадь у Обелиска и площадка Храма Эйнхасад */
- for(let j=CY-3;j<=CY+3;j++)for(let i=CX-3;i<=CX+3;i++)if(Math.hypot(i-CX,j-CY)<=3.2)ground[j][i]='s';
- for(let j=33;j<=37;j++)for(let i=19;i<=25;i++)ground[j][i]='s';
- /* ромбовидный периметр стен с 4 воротами-мостами */
- const wSL=spr('tiwSL',()=>tiWall('\\')),wFR=spr('tiwFR',()=>tiWall('/')),tur=spr('titur',tiTurret);
+ diag(8,10,20,19,2.2);diag(20,19,CX,CY,2.4);    /* СЗ дорога к маяку */
+ diag(CX,CY,42,41,2.4);diag(42,41,53,53,2.2);  /* ЮВ главная дорога */
+ diag(8,50,20,41,2.2);diag(20,41,CX,CY,2.4);   /* ЮЗ дорога */
+ diag(CX,CY,42,19,2.4);diag(42,19,63,29,2.5);  /* СВ дорога к выходу в опушку */
+ diag(CX,CY,53,30,2.2);diag(53,30,63,29,2.4);  /* прямая восточная дорога к выходу */
+ /* большая мощёная площадь у Обелиска и просторный двор Храма Эйнхасад */
+ for(let j=CY-4;j<=CY+4;j++)for(let i=CX-5;i<=CX+5;i++)if(Math.hypot((i-CX)*.9,j-CY)<=4.5)ground[j][i]='s';
+ for(let j=40;j<=46;j++)for(let i=26;i<=35;i++)ground[j][i]='s';
+ /* ровная мощёная дорожка к магазинам */
+ diag(CX,CY,CX,18,1.8);diag(CX,CY,23,27,1.8);diag(CX,CY,40,27,1.8);diag(CX,CY,CX,42,2.1);
+ /* ромбовидный бесшовный периметр стен (точный шаг 1:1) */
+ const wSL=spr('tiwSL2',()=>tiWall('\\')),wFR=spr('tiwFR2',()=>tiWall('/')),tur=spr('titur2',tiTurret);
  const isGate=(x,y)=>{
-  if(x+y===32&&x>=14&&x<=16)return true; /* NW */
-  if(x-y===14&&x>=30&&x<=32)return true; /* NE */
-  if(y-x===18&&x>=14&&x<=16)return true; /* SW */
-  if(x+y===64&&x>=30&&x<=32)return true; /* SE */
+  if(x+y===39&&x>=19&&x<=21)return true; /* NW */
+  if(x-y===23&&x>=41&&x<=43)return true; /* NE */
+  if(y-x===21&&x>=19&&x<=21)return true; /* SW */
+  if(x+y===83&&x>=41&&x<=43)return true; /* SE */
   return false};
+ /* восток оставляем с удобным проходом возле ворот */
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
   if(Math.abs(x-CX)+Math.abs(y-CY)!==R)continue;
   if(isGate(x,y))continue;
   if((x===CX&&Math.abs(y-CY)===R)||(y===CY&&Math.abs(x-CX)===R)){obj(tur,x,y,1,1);continue}
-  const slash=((x<CX&&y<CY)||(x>CX&&y>CY))?'\\':'/';
+  const slash=((x<CX&&y<CY)||(x>CX&&y>CY))?'/':'\\';
   obj(slash==='\\'?wSL:wFR,x,y,1,1)}
- /* крытые деревянные надвратные мосты Talking Island (проходимые снизу!) */
- const gSL=spr('tigSL',()=>tiGate('\\')),gFR=spr('tigFR',()=>tiGate('/'));
- obj(gSL,14,16,3,2,1);obj(gFR,30,16,3,2,1);obj(gFR,14,32,3,2,1);obj(gSL,30,32,3,2,1);
+ /* крытые деревянные надвратные мосты (строго по центрам 3-тайловых проёмов, проходимые!) */
+ const gSL=spr('tigSL2',()=>tiGate('\\')),gFR=spr('tigFR2',()=>tiGate('/'));
+ obj(gFR,19,18,3,3,1);obj(gSL,41,18,3,3,1);obj(gSL,19,40,3,3,1);obj(gFR,41,40,3,3,1);
  /* легендарный маяк на СЗ мысе */
- obj(spr('tilh',tiLighthouse),4,7,3,2);
+ obj(spr('tilh',tiLighthouse),6,7,3,2);
  /* центральный Обелиск / Монумент Говорящего Острова */
- obj(spr('tiob',tiObelisk),22,23,2,2);
- /* 7 ключевых зданий и сопутствующие фахверковые дома с дымом из труб */
+ obj(spr('tiob',tiObelisk),30,28,2,2);
+ /* 10 просторно расставленных фахверковых домов с большим запасом до стен (3-7 тайлов!) */
  const placeH=(kind,x,y,wd,hasSmoke)=>{const o=obj(spr('tih_'+kind+wd,()=>tiHouse(wd,kind)),x,y,wd,2);if(hasSmoke)o.smoke=[wd*16-15.5,2];return o};
- placeH('shop',21,13,4,1);          /* Grocery Store (Север) */
- placeH('cottage',17,18,3,1);       /* NW жилой дом */
- placeH('cottageL',26,17,3,1);      /* NE жилой дом */
- placeH('smith',16,21,4,1);         /* Blacksmith Shop (Центр-Запад) */
- placeH('armory',11,23,4,1);        /* Weapons & Armor (Запад) */
- placeH('guild',27,21,5,1);         /* Warrior Guild (Центр-Восток) */
- placeH('warehouse',32,24,4,0);     /* Warehouse (Восток) */
- placeH('cottage',27,27,4,1);       /* E жилой дом */
- placeH('cottage',14,27,4,1);       /* SW жилой дом */
- placeH('cottageL',27,30,3,0);      /* SE домик */
- /* грандиозный Храм Эйнхасад (Юг) */
- obj(spr('titemp',tiTemple),19,32,5,3);
- /* оливково-зелёные деревья внутри и вокруг стен (как на обзоре с воздуха) */
+ placeH('shop',29,15,4,1);          /* Grocery Store (Север) */
+ placeH('cottage',22,20,3,1);       /* NW жилой дом */
+ placeH('cottageL',37,20,3,1);      /* NE жилой дом */
+ placeH('smith',20,25,4,1);         /* Blacksmith Shop (Центр-Запад) */
+ placeH('armory',14,29,4,1);        /* Weapons & Armor (Запад) */
+ placeH('guild',38,25,5,1);         /* Warrior Guild (Центр-Восток) */
+ placeH('warehouse',43,30,4,0);     /* Warehouse (Восток) */
+ placeH('cottage',19,34,4,1);       /* SW жилой дом */
+ placeH('cottage',38,34,4,1);       /* SE жилой дом */
+ /* грандиозный Храм Эйнхасад (Юг) с огромным двором */
+ obj(spr('titemp',tiTemple),28,39,5,3);
+ /* пышные оливково-зелёные деревья вокруг и по краям кварталов */
  const T_=[tiTree(101),tiTree(209),tiTree(317),tiTree(431)],TR=()=>T_[rnd()*T_.length|0];
  const trees=[
-  [12,10],[17,7],[28,7],[34,11],[40,15],[43,25],[39,34],[36,39],[28,43],[15,43],[8,38],[4,30],[3,20],[5,14],
-  [21,39],[12,33],[4,34],[18,4],[29,40],[40,30],[38,16],[44,28],[10,16],[4,25],
-  [19,16],[25,14],[11,27],[33,29],[23,19],[18,30],[31,20]
+  [14,9],[20,6],[36,6],[45,12],[52,18],[57,26],[56,36],[52,44],[45,51],[37,55],[24,54],[14,49],[8,42],[4,34],[4,22],[6,15],
+  [26,48],[35,48],[12,24],[49,24],[26,11],[36,11],[17,39],[44,39],[23,16],[39,16],[15,34],[46,35],[18,45],[44,46],
+  [28,4],[42,8],[58,20],[58,41],[49,54],[10,51],[3,42],[3,18]
  ];
  for(const[tx,ty]of trees){if(tx<1||ty<1||tx>=w-2||ty>=h-2)continue;
   if(ground[ty][tx]==='w'||ground[ty][tx]==='p'||solid[ty][tx]||Math.abs(tx-CX)+Math.abs(ty-CY)===R)continue;
-  if(Math.abs(tx-CX)+Math.abs(ty-CY)<=R+2&&ground[ty][tx]==='s')continue;
+  if(Math.abs(tx-CX)+Math.abs(ty-CY)<=R+1&&ground[ty][tx]==='s')continue;
   obj(TR(),tx,ty,1,1)}
  /* фонари, бочки и ящики у лавок, кузницы, склада и храма */
- lamps([[20,23],[25,23],[20,27],[25,27],[21,36],[24,36],[22,16],[14,26],[28,24],[31,27]]);
- obj(spr('cr',crates),31,26,2,1);obj(spr('bar',barrel),35,26,1,1);
- obj(spr('cr',crates),20,15,2,1);obj(spr('bar',barrel),15,22,1,1);obj(spr('bar',barrel),11,25,1,1);
+ lamps([[27,27],[35,27],[27,33],[35,33],[29,43],[33,43],[30,18],[18,32],[40,29],[44,33],[22,28],[38,28]]);
+ obj(spr('cr',crates),43,32,2,1);obj(spr('bar',barrel),46,32,1,1);
+ obj(spr('cr',crates),28,17,2,1);obj(spr('bar',barrel),20,27,1,1);obj(spr('bar',barrel),14,31,1,1);
  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(ground[y][x]==='w')solid[y][x]=1;
  townNpcs(m,ZONES[0],{
-  shop:[23,16],      /* Grocery Store */
-  supply:[13,26],    /* Weapons and Armor */
-  smith:[18,24],     /* Blacksmith Shop */
-  hero:[29,24],      /* Warrior Guild */
-  guard:[26,25],     /* Warrior Guild Courtyard */
-  inn:[33,27],       /* Warehouse */
-  quest:[22,36],     /* Einhasad Temple */
-  tp:[25,31]         /* Gatekeeper */
+  shop:[31,18],      /* Grocery Store */
+  supply:[16,32],    /* Weapons and Armor */
+  smith:[22,28],     /* Blacksmith Shop */
+  hero:[40,28],      /* Warrior Guild */
+  guard:[36,30],     /* Warrior Guild Courtyard */
+  inn:[44,33],       /* Warehouse */
+  quest:[31,44],     /* Einhasad Temple */
+  tp:[35,39]         /* Gatekeeper */
  });
- m.spawn=[23,27];return m}
+ m.spawn=[31,32];return m}
 function genC1(){const m=newMap(4),w=34,h=30;seed=1400;ex(m,'n',16);ex(m,'w',12);
  paint('s',16,0,4,14);paint('s',0,12,12,4);paint('s',8,12,18,8);paint('s',2,7,30,3);paint('s',2,19,30,2);paint('s',16,12,4,16);
  ringWall(m,0,true);[[4,3],[10,3],[21,3],[27,3]].forEach(([x,y],i)=>hs(x,y,5,i));[[4,22],[10,22],[22,22],[27,22]].forEach(([x,y],i)=>hs(x,y,5,i+2));
@@ -4949,7 +4981,7 @@ const pv=k=>{const r=pRanks();return PASS[S.cls].reduce((a,p,i)=>a+(p.k===k&&r[i
 const weapon=()=>ITEMS[S.eq.weapon];
 const sum=k=>Object.values(S.eq).reduce((a,i)=>a+(ITEMS[i]?.[k]||0),0);
 const gearStat=k=>Object.values(S.eq).reduce((a,i)=>a+(ITEMS[i]?.stats[k]||0),0);
-const P={x:14.5*T,y:17.5*T,dir:'d',flip:false,anim:0,swing:0,path:[],target:null,talk:null,hp:1,mp:1,cd:0,buffs:[],shield:0};
+const P={x:14.5*T,y:17.5*T,dir:'d',flip:false,anim:0,swing:0,swingSeq:0,vx:0,vy:0,path:[],target:null,talk:null,hp:1,mp:1,cd:0,buffs:[],shield:0};
 const buff=k=>P.buffs.reduce((a,b)=>a+(b[k]||0),0);
 /* сколько частей каждого сета надето и какие бонусы включены */
 const worn=()=>{const n={};for(const i of Object.values(S.eq)){const s=ITEMS[i]?.set;if(s)n[s]=(n[s]||0)+1}return n};
@@ -4996,7 +5028,7 @@ function loadZone(z,at){const m=useMap(buildMap(z)),Z0=ZONES[z];S.zone=z;if(!S.s
   const hp=Math.round((40*lv+5.2*lv*lv+20)*(heavy?1.22:1)*(raid?45:boss?9:1)*1.1*(Z0.island?1.1:1)),dmg=Math.round((6+lv*1.1+lv*lv*.04)*(heavy?1.12:1)*(raid?1.5:boss?1.5:1));
   mobs.push({k:model,boss,raid,lv,name:boss?Z0.boss[0]:def[0],dmg,xp:Math.round((8+lv*6)*(raid?40:boss?10:1)*.8),r:raid?34:boss?17:heavy?12:10,
    img:getMobImg(model,boss&&!raid,Z0.mt),hx:(x+.5)*T,hy:(y+.5)*T,x:(x+.5)*T,y:(y+.5)*T,hp,max:hp,dead:0,cd:0,flip:false,t:rnd()*9,stun:0,slow:0,dot:0,dotT:0,dotD:0})});
- const sp=at||{x:(m.spawn[0]+.5)*T,y:(m.spawn[1]+.5)*T};P.x=sp.x;P.y=sp.y;bossMusicHold=0;_miniT=-1;AUDIO.setTheme(zoneTheme(z));if(onlineHooks.onZoneChange)onlineHooks.onZoneChange(z)}
+ const sp=at||{x:(m.spawn[0]+.5)*T,y:(m.spawn[1]+.5)*T};P.x=sp.x;P.y=sp.y;bossMusicHold=0;_miniT=-1;AUDIO.setTheme(zoneTheme(z));if(BOTS)BOTS.onZoneLoaded(z,m.spawn);if(onlineHooks.onZoneChange)onlineHooks.onZoneChange(z)}
 let fade=null;
 /* переход в другую локацию с затемнением */
 function goTo(z,how){if(fade)return;AUDIO.sfxTeleport();fade={t:0,done:0,go:()=>{const prev=S.zone;let at;
@@ -5105,7 +5137,7 @@ function cast(i){const s=SKILLSET[S.cls][i],rk=ranks()[i],btn=slotEls[i];
  else if(s.k==='heal'){if(P.hp>=maxHp())return toast('Здоровье уже полное');AUDIO.sfxSkill('heal',S.cls);heal(maxHp()*s.m*mul);skillFx(s,null)}
  else if(s.k==='buff'){AUDIO.sfxSkill('buff',S.cls);addBuff(s.n,s,mul);skillFx(s,null)}
  else if(s.k==='totem'){const tx=P.target&&s.look==='trap'&&dist(P.target,P)<90?P.target.x:P.x+(s.look==='holy'?0:P.flip?-16:16),ty=P.target&&s.look==='trap'&&dist(P.target,P)<90?P.target.y:P.y;AUDIO.sfxSkill('totem',S.cls);skillFx(s,{x:tx,y:ty});totems.push({x:tx,y:ty,t:s.t,tick:0,s,mul})}
- P.swing=P.swingMax=.5;P.mp-=mpCost(s);btn.left=btn.max=skillCd(s)}
+ P.swing=P.swingMax=.5;P.swingSeq=(P.swingSeq||0)+1;if(onlineHooks.onImmediateAction)onlineHooks.onImmediateAction();P.mp-=mpCost(s);btn.left=btn.max=skillCd(s)}
 $('slots').innerHTML='';const slotEls=[...Array(6)].map((_,i)=>{const b=document.createElement('button');b.className='skill';b.left=0;b.onclick=()=>cast(i);$('slots').append(b);return b});
 const fmtGold=n=>{n=Math.floor(+n||0);const a=Math.abs(n),sg=n<0?'-':'';if(a<1000)return sg+a;if(a<1000000){const k=Math.floor(a/100)/10;return sg+(k%1?k.toFixed(1):k.toFixed(0))+'к'}const m=Math.floor(a/100000)/10;return sg+(m%1?m.toFixed(1):m.toFixed(0))+'м'};
 const COIN_SVG='<svg class="coin" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="#d8b44c" stroke="#4a3812" stroke-width="1"/><circle cx="6" cy="6" r="2.8" fill="none" stroke="#fff2b0" stroke-width=".8"/></svg>';
@@ -5539,16 +5571,18 @@ function update(dt){
   if(c.fx>=1){c.fx=0;if(P.mp<mpCost(c.s)){toast('Не хватает маны');stopChan()}else{if(c.t>1.01)P.mp-=mpCost(c.s);skillFx(c.s,{x:c.x,y:c.y},mobs.filter(w=>!w.dead&&dist(w,c)<=c.s.r))}}
   if(P.chan&&c.hit>=2){c.hit=0;mobs.filter(w=>!w.dead&&dist(w,c)<=c.s.r).forEach(w=>strike(w,c.s.m*c.mul,c.s))}}
  const sp=62*dt*(1+buff('spd'));
+ const px0=P.x,py0=P.y;
  if(vx||vy){P.path=[];P.target=null;P.talk=null;const l=Math.hypot(vx,vy);vx/=l;vy/=l;
   if(free(P.x+vx*sp+Math.sign(vx)*4,P.y))P.x+=vx*sp;if(free(P.x,P.y+vy*sp+Math.sign(vy)*3))P.y+=vy*sp;face(P.x+vx,P.y+vy);moving=true}
  else if(!P.chan){const t=P.target;
   if(t&&!t.dead){const d=dist(t,P),range=cls().range;
-   if(d<range+t.r-10){P.path=[];face(t.x,t.y);if(P.cd<=0){P.cd=cls().cd/(1+buff('haste'));P.swing=P.swingMax=.5;P.hitQ={t,at:.5*.46,fn:()=>{AUDIO.sfxAttack(S.cls,range>30);if(range>30)attackFx(t,true);else attackFx(t,false);strike(t,1,{})}}}}
+   if(d<range+t.r-10){P.path=[];face(t.x,t.y);if(P.cd<=0){P.cd=cls().cd/(1+buff('haste'));P.swing=P.swingMax=.5;P.swingSeq=(P.swingSeq||0)+1;if(onlineHooks.onImmediateAction)onlineHooks.onImmediateAction();P.hitQ={t,at:.5*.46,fn:()=>{AUDIO.sfxAttack(S.cls,range>30);if(range>30)attackFx(t,true);else attackFx(t,false);strike(t,1,{})}}}}
    else if(!P.path.length||(P.re=(P.re||0)-dt)<0){P.re=.4;P.path=path(P.x/T|0,P.y/T|0,t.x/T|0,t.y/T|0,true);if(!P.path.length)P.path=[{x:t.x,y:t.y}]}}
   if(P.path.length){const n=P.path[0],dx=n.x-P.x,dy=n.y-P.y,d=Math.hypot(dx,dy);
    if(d<=sp){P.x=n.x;P.y=n.y;P.path.shift()}else{P.x+=dx/d*sp;P.y+=dy/d*sp;face(n.x,n.y)}moving=true}
   else if(P.talk){const n=P.talk;P.talk=null;if(dist(n,P)<30){face(n.x,n.y);dialog(n)}}
   else if(P.lootGo){const l=P.lootGo;P.lootGo=null;if(loot.includes(l)&&dist(l,P)<40)openLoot(l)}}
+ P.vx=dt>0?(P.x-px0)/dt:0;P.vy=dt>0?(P.y-py0)/dt:0;
  P.anim=moving?(P.anim||.001)+dt*16.5*(1+buff('spd')):0;
  for(const t of totems){t.t-=dt;t.tick-=dt;if(t.tick>0)continue;t.tick=1;const s=t.s;
   if(s.heal&&dist(t,P)<s.r)heal(maxHp()*s.heal*t.mul);
@@ -5585,7 +5619,15 @@ function update(dt){
  const ptx=P.x/T|0,pty=P.y/T|0,xe=CUR.exits.find(e=>ptx>=e.x&&ptx<e.x+e.w&&pty>=e.y&&pty<e.y+e.h);if(xe){P.path=[];P.target=null;goTo(xe.to,'exit')}
  for(const f of fx){f.life-=dt;if(f.t!==undefined){f.x+=f.vx*dt;f.y+=f.vy*dt;f.vy+=(f.kind==='heal'?18:f.kind==='crit'?54:38)*dt}}
  for(let i=fx.length-1;i>=0;i--)if(fx[i].life<=0)fx.splice(i,1);
- for(const rp of remotePlayers){const dx=rp.x-rp.rx,dy=rp.y-rp.ry,d=Math.hypot(dx,dy);if(d>96){rp.rx=rp.x;rp.ry=rp.y;rp.moving=false}else if(d>1.2){const k=Math.min(1,dt*7.5);rp.rx+=dx*k;rp.ry+=dy*k;rp.moving=true;rp.anim=(rp.anim||0)+dt*14}else{rp.rx=rp.x;rp.ry=rp.y;rp.moving=false}}}
+ if(BOTS)BOTS.update(dt);
+ for(const rp of remotePlayers){
+  if(rp.swingT>0)rp.swingT=Math.max(0,rp.swingT-dt);
+  if(rp.moving&&(rp.vx||rp.vy)){rp.tx+=rp.vx*dt;rp.ty+=rp.vy*dt}
+  const dx=rp.tx-rp.rx,dy=rp.ty-rp.ry,d=Math.hypot(dx,dy);
+  if(d>96){rp.rx=rp.x;rp.ry=rp.y;rp.tx=rp.x;rp.ty=rp.y}
+  else if(d>0.8){const k=Math.min(1,dt*12);rp.rx+=dx*k;rp.ry+=dy*k}
+  if(rp.moving||d>1.6)rp.anim=(rp.anim||0)+dt*16;
+ }}
 
 function label(t,x,y,c){ctx.font='7px Pangolin, system-ui';ctx.textAlign='center';ctx.lineWidth=2.2;ctx.lineJoin='round';ctx.strokeStyle='rgba(20,18,28,.54)';ctx.strokeText(t,x,y);ctx.fillStyle=c;ctx.fillText(t,x,y)}
 function sprite(img,x,y,flip,sx=1){const k=img.k||1,w=img.width/2/k,h=img.height/2/k;ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='medium';if(flip||sx!==1){ctx.save();ctx.translate(x+w/2,y);ctx.scale(flip?-sx:sx,1);ctx.drawImage(img,-w/2,0,w,h);ctx.restore()}else ctx.drawImage(img,x,y,w,h)}
@@ -5725,9 +5767,13 @@ function draw(t){
    const hnm=hero();label(hnm,P.x,P.y-38,'#9fe870');
    if(S.side){ctx.font='7px Pangolin, system-ui';const hw=ctx.measureText(hnm).width;drawSidePet(ctx,S.side,P.x+hw/2+6.5,P.y-40+Math.sin(t*4.5)*1.2,t,1)}
    if(qt)questArrow(qt,t)}});
- for(const rp of remotePlayers)if(rp.zone===S.zone)list.push({y:rp.ry,d:()=>{const f=rp.moving?F_WALK+(rp.anim|0)%8:F_IDLE+((t*2+rp.x)|0)%4;actor(rp.look,rp.rx,rp.ry,rp.dir,f,rp.flip,t,rp.up||0,1);
+ for(const rp of remotePlayers)if(rp.zone===S.zone)list.push({y:rp.ry,d:()=>{const f=rp.swingT>0?F_ATK+atkIdx(1-rp.swingT/.46):rp.moving?F_WALK+(rp.anim|0)%8:F_IDLE+((t*2+rp.rx)|0)%4;actor(rp.look,rp.rx,rp.ry,rp.dir,f,rp.flip,t,rp.up||0,1);
    const rnm=`${rp.name} · ${rp.lvl}`;label(rnm,rp.rx,rp.ry-38,'#7de6ff');
    if(rp.side){ctx.font='7px Pangolin, system-ui';const rw=ctx.measureText(rnm).width;drawSidePet(ctx,rp.side,rp.rx+rw/2+6.5,rp.ry-40+Math.sin(t*4.5+rp.rx)*1.2,t,1)}}});
+ if(BOTS)for(const bt of BOTS.getRenderList(S.zone))list.push({y:bt.y,d:()=>{const f=bt.swing>0?F_ATK+atkIdx(1-bt.swing/bt.swingMax):bt.moving?F_WALK+(bt.anim|0)%8:F_IDLE+((t*2.1+bt.x)|0)%4;actor(bt.look,bt.x,bt.y,bt.dir,f,bt.flip,t,bt.up||0,bt.turn>0?.75+.25*(1-bt.turn/.14):1);
+   const bnm=`${bt.name} · ${bt.lvl}`;label(bnm,bt.x,bt.y-38,'#80ffd0');
+   if(bt.hp<bt.maxHp){const bw=20,hw=Math.max(0,bw*Math.max(0,bt.hp)/bt.maxHp);ctx.fillStyle='rgba(12,12,20,.75)';ctx.fillRect(bt.x-bw/2-1,bt.y-35,bw+2,3);ctx.fillStyle='#4ee296';ctx.fillRect(bt.x-bw/2,bt.y-34.5,hw,2)}
+   if(bt.side){ctx.font='7px Pangolin, system-ui';const bw2=ctx.measureText(bnm).width;drawSidePet(ctx,bt.side,bt.x+bw2/2+6.5,bt.y-40+Math.sin(t*4.5+bt.x)*1.2,t,1)}}});
  drawVfx(false,t);list.sort((a,b)=>a.y-b.y).forEach(o=>o.d());drawVfx(true,t);
  for(const f of fx){if(f.ring){ctx.lineWidth=2;ctx.globalAlpha=Math.min(1,f.life*3);const p=1-f.life/.45;oval(f.x,f.y,f.r*(.25+p*.75),f.r*(.25+p*.75)*.65,f.c);ctx.globalAlpha=1}
   else if(f.bolt){const p=1-f.life/.2,x=f.x+(f.tx-f.x)*p,y=f.y+(f.ty-f.y)*p;
@@ -5744,6 +5790,7 @@ function drawMini(){const m=CUR,Wd=MC.width,s=Math.min((Wd-4)/m.w,(Wd-4)/m.h),ox
  for(const e of m.exits){mg.fillStyle='#ffe58a';mg.fillRect(ox+e.x*s,oy+e.y*s,Math.max(2,e.w*s),Math.max(2,e.h*s))}
  for(const n of NPCS)dot(n.x,n.y,n.role==='quest'?'#ffd23c':'#6ac0ff',3);for(const w of mobs)if(!w.dead)dot(w.x,w.y,w.boss?'#c040ff':'#ff4a3a',w.boss?4:3);
   for(const rp of remotePlayers)if(rp.zone===S.zone)dot(rp.rx,rp.ry,'#52dcff',3.5);
+  if(BOTS)for(const bt of BOTS.getBotsInZone(S.zone))dot(bt.x,bt.y,'#38f5b8',3.5);
   dot(P.x,P.y,'#fff',5);dot(P.x,P.y,'#3cff5a',3);mg.font='700 9px "PT Sans", system-ui, sans-serif';const nm=ZONES[S.zone].name;mg.textAlign='left';mg.fillStyle='rgba(10,8,6,.68)';mg.fillRect(0,0,Wd,12);mg.fillStyle='#ece4d3';mg.fillText(nm,3,9)}
 
 let buffKey='';
@@ -5770,6 +5817,15 @@ function hud(now=performance.now()){buffHud(now);if(_miniT<0||now-_miniT>100){_m
  slotEls.forEach((b,i)=>{const hp=(b.left>0?b.left/(b.max||1)*100:0).toFixed(1)+'%';if(b._hp!==hp){b._hp=hp;const e=b.querySelector('i');if(e)e.style.height=hp}const s=b.left>0.05?String(Math.ceil(b.left)):'';if(b._cd!==s){b._cd=s;const cd=b.querySelector('em.cd');if(cd)cd.textContent=s;b.classList.toggle('on-cd',b.left>0.05)}const ch=!!(P.chan&&P.chan.i===i);if(b._ch!==ch){b._ch=ch;b.classList.toggle('chan',ch)}});
  menuBadge()}
 let last=performance.now();
+const BOTS=createBotSystem({
+ T,CLASSES,ITEMS,QUESTS,ZONES,MAXLV,SIDE_LV,starter,usable,xpNeed,qXp,upAtk,free,path,dist,
+ getState:()=>({zone:S.zone,mobs,npcs:NPCS,spawn:CUR&&CUR.spawn}),
+ onBotChat:(msg)=>{if(onlineHooks.onBotChat)onlineHooks.onBotChat(msg)},
+ spawnFxNum:(x,y,t,c)=>num(x,y,t,c),
+ spawnAttackFx:(b,tgt,ranged,col)=>{fx.push({bolt:1,arrow:!CLASSES[b.cls].magic&&ranged,x:b.x,y:b.y-12,tx:tgt.x,ty:tgt.y-10,c:col,life:.2})},
+ spawnHitVfx:(x,y,col)=>vfxHit(x,y,col,false),
+ killMobByBot:(w)=>{Object.assign(w,{dead:w.raid?120:w.boss?45:20,stun:0,slow:0,dot:0,ret:0,retT:0,angry:0});if(P.target===w)P.target=null},
+});
 function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;update(dt);draw(now/1000);hud(now);
  const hit=now-dollHit;
  for(const d of dolls){const g=d.cnv.getContext('2d'),turn=d.turn?dollDir:0,k=['d','s','u','s'][turn];g.clearRect(0,0,d.cnv.width,d.cnv.height);
@@ -5816,6 +5872,9 @@ if(opts&&opts.startAtLogin){AUDIO.setTheme('menu');$('select').hidden=true}else 
       dir: P.dir || 'd',
       flip: !!P.flip,
       moving: P.anim > 0,
+      swing: P.swingSeq || 0,
+      vx: P.vx || 0,
+      vy: P.vy || 0,
       name: hero(),
       cls: S.cls,
       lvl: S.lvl,
@@ -5835,6 +5894,9 @@ if(opts&&opts.startAtLogin){AUDIO.setTheme('menu');$('select').hidden=true}else 
         const old = prev.get(p.uid);
         const C = CLASSES[p.cls];
         const eq = (p.eq && typeof p.eq === 'object' && Object.keys(p.eq).length) ? p.eq : starter(p.cls);
+        const sameZone = old && old.zone === (p.zone | 0);
+        const swingSeq = p.swing | 0;
+        const triggeredSwing = sameZone && swingSeq > (old.swing || 0);
         remotePlayers.push({
           uid: p.uid,
           name: p.name || C.name,
@@ -5843,18 +5905,27 @@ if(opts&&opts.startAtLogin){AUDIO.setTheme('menu');$('select').hidden=true}else 
           zone: p.zone | 0,
           x: p.x || 0,
           y: p.y || 0,
-          rx: old && old.zone === (p.zone | 0) ? old.rx : (p.x || 0),
-          ry: old && old.zone === (p.zone | 0) ? old.ry : (p.y || 0),
+          tx: p.x || 0,
+          ty: p.y || 0,
+          rx: sameZone ? old.rx : (p.x || 0),
+          ry: sameZone ? old.ry : (p.y || 0),
           dir: p.dir || 'd',
           flip: !!p.flip,
-          moving: false,
-          anim: old ? (old.anim || 0) : 0,
+          moving: !!p.moving,
+          vx: p.vx || 0,
+          vy: p.vy || 0,
+          swing: swingSeq,
+          swingT: triggeredSwing ? 0.46 : (sameZone ? (old.swingT || 0) : 0),
+          anim: sameZone ? (old.anim || 0) : 0,
           up: p.up | 0,
           side: p.side || '',
           look: { skin: p.skin | 0, hair: p.hair | 0, style: p.style | 0, eq, dual: C.dual, two: C.two, cls: p.cls },
         });
       }
     },
+    getBotsInZoneCount: (z) => (BOTS ? BOTS.getBotsInZone(z).length : 0),
+    getTotalBotsCount: () => (BOTS ? BOTS.getBots().length : 0),
+    getBotsSummary: () => (BOTS ? BOTS.getSummary() : []),
     getZoneName: (z) => (ZONES[z] ? ZONES[z].name : ''),
     showToast: (text, color) => toast(text, color),
   };

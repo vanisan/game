@@ -96,13 +96,29 @@
           "type": "object",
           "description": "Видимая экипировка героя для отрисовки."
         },
+        "moving": {
+          "type": "boolean",
+          "description": "Движется ли игрок прямо сейчас."
+        },
+        "swing": {
+          "type": "integer",
+          "description": "Счётчик атак/умений для мгновенного показа анимации."
+        },
+        "vx": {
+          "type": "number",
+          "description": "Скорость по X для плавного прогноза движения."
+        },
+        "vy": {
+          "type": "number",
+          "description": "Скорость по Y для плавного прогноза движения."
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
           "description": "Серверное время последнего обновления позиции."
         }
       },
-      "required": ["uid", "name", "cls", "lvl", "zone", "x", "y", "dir", "flip", "skin", "hair", "style", "up", "side", "eq", "updatedAt"]
+      "required": ["uid", "name", "cls", "lvl", "zone", "x", "y", "dir", "flip", "skin", "hair", "style", "up", "side", "eq", "moving", "swing", "vx", "vy", "updatedAt"]
     },
     "ChatMessage": {
       "title": "ChatMessage",

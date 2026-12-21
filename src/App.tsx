@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { startGame, type GameApi } from './game/engine.js';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { startGame, type BotChatMessage, type BotSummary, type GameApi } from './game/engine.js';
 import { LoginScreen } from './components/LoginScreen';
 import { ChatPanel } from './components/ChatPanel';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -46,15 +46,32 @@ export default function App() {
   const [currentZone, setCurrentZone] = useState(0);
   const [inSelect, setInSelect] = useState(true);
   const [remotePlayers, setRemotePlayers] = useState<RemotePlayer[]>([]);
+  const [botsInZone, setBotsInZone] = useState(0);
+  const [botsSummary, setBotsSummary] = useState<BotSummary[]>([]);
   const [chatMsgs, setChatMsgs] = useState<ChatMsg[]>([]);
+  const [optimisticMsgs, setOptimisticMsgs] = useState<ChatMsg[]>([]);
+  const [botMsgs, setBotMsgs] = useState<BotChatMessage[]>([]);
 
   const saveTimerRef = useRef<number | null>(null);
   const lastSentSigRef = useRef('');
+  const lastSentMoveRef = useRef(false);
+  const lastSentDirRef = useRef('');
+  const lastSentSwingRef = useRef(0);
   const lastSentAtRef = useRef(0);
   const cloudReadyRef = useRef(false);
   const enteredRef = useRef(false);
   const userRef = useRef<User | null>(null);
+  const pushPresenceRef = useRef<(force?: boolean) => void>(() => {});
   userRef.current = user;
+
+  // Merged chat feed (server messages + optimistic local echoes + live bot activity)
+  const mergedChatMsgs = useMemo(() => {
+    const serverKeys = new Set(chatMsgs.map((m) => `${m.uid}|${m.text}`));
+    const pending = optimisticMsgs.filter((m) => !serverKeys.has(`${m.uid}|${m.text}`));
+    const all = [...chatMsgs, ...botMsgs, ...pending];
+    all.sort((a, b) => a.createdAtMs - b.createdAtMs);
+    return all.slice(-60);
+  }, [chatMsgs, botMsgs, optimisticMsgs]);
 
   // Flush debounced cloud save immediately
   const flushCloudSave = useCallback(async (u?: User | null) => {
@@ -74,7 +91,7 @@ export default function App() {
     }
   }, []);
 
-  // Debounced cloud save (3.5s) to protect Firestore write quota
+  // Debounced cloud save (2s) so actions persist promptly while respecting Firestore quota
   const scheduleCloudSave = useCallback(
     (slots: (Record<string, unknown> | null)[]) => {
       const target = userRef.current;
@@ -88,7 +105,7 @@ export default function App() {
         void saveCloudSlots(target.uid, displayLogin(target), slots)
           .then(() => setCloudState('ok'))
           .catch(() => setCloudState('err'));
-      }, 3500);
+      }, 2000);
     },
     [],
   );
@@ -99,7 +116,13 @@ export default function App() {
     apiRef.current = api;
     api.setOnlineHooks({
       onSave: (slots) => scheduleCloudSave(slots),
-      onZoneChange: (z) => setCurrentZone(z),
+      onImmediateAction: () => pushPresenceRef.current(true),
+      onZoneChange: (z) => {
+        setCurrentZone(z);
+        setBotsInZone(api.getBotsInZoneCount(z));
+        setBotsSummary(api.getBotsSummary());
+        pushPresenceRef.current(true);
+      },
       onSelectToggle: (sel) => {
         setInSelect(sel);
         if (sel && userRef.current) {
@@ -108,6 +131,9 @@ export default function App() {
         }
       },
       onOpenAccount: () => setAccountOpen(true),
+      onBotChat: (msg) => {
+        setBotMsgs((prev) => [...prev.slice(-24), msg]);
+      },
       getAccountLabel: () => (userRef.current ? displayLogin(userRef.current) : 'Онлайн'),
     });
     if (api?.getAudioCfg) {
@@ -140,6 +166,7 @@ export default function App() {
         setAccountOpen(false);
         setRemotePlayers([]);
         setChatMsgs([]);
+        setOptimisticMsgs([]);
         apiRef.current?.setRemotePlayers([]);
       }
     });
@@ -209,26 +236,53 @@ export default function App() {
     return unsub;
   }, [authReady, user, currentZone, inSelect]);
 
-  // Throttled presence sync (never every frame — only >= 1.8s when changed or 15s heartbeat)
+  // Refresh bot-in-zone count and world locations smoothly
   useEffect(() => {
-    if (!authReady || !user || inSelect) return;
+    if (!user || inSelect) return;
+    const updateCount = () => {
+      const api = apiRef.current;
+      if (!api) return;
+      setBotsInZone(api.getBotsInZoneCount(currentZone));
+      setBotsSummary(api.getBotsSummary());
+    };
+    updateCount();
+    const id = window.setInterval(updateCount, 1500);
+    return () => window.clearInterval(id);
+  }, [user, currentZone, inSelect]);
 
-    const pushPresence = (force: boolean) => {
+  // Low-latency presence sync: 450ms moving throttle + instant push on swing/stop/turn/zone
+  useEffect(() => {
+    if (!authReady || !user || inSelect) {
+      pushPresenceRef.current = () => {};
+      return;
+    }
+
+    const pushPresence = (force = false) => {
       const api = apiRef.current;
       if (!api) return;
       const st = api.getPlayerState();
       if (!st.active) return;
 
-      const rx = Math.round(st.x / 2) * 2;
-      const ry = Math.round(st.y / 2) * 2;
-      const sig = `${st.zone}|${rx}|${ry}|${st.dir}|${st.flip ? 1 : 0}|${st.name}|${st.cls}|${st.lvl}|${st.up}|${st.side}|${st.eq.weapon || ''}|${st.eq.armor || ''}`;
+      const rx = Math.round(st.x);
+      const ry = Math.round(st.y);
+      const sig = `${st.zone}|${rx}|${ry}|${st.dir}|${st.flip ? 1 : 0}|${st.moving ? 1 : 0}|${st.swing}|${st.name}|${st.cls}|${st.lvl}|${st.up}|${st.side}|${st.eq.weapon || ''}|${st.eq.armor || ''}`;
       const now = Date.now();
       const elapsed = now - lastSentAtRef.current;
 
-      if (!force && sig === lastSentSigRef.current && elapsed < 15000) return;
+      const stateChanged =
+        st.moving !== lastSentMoveRef.current ||
+        st.dir !== lastSentDirRef.current ||
+        st.swing !== lastSentSwingRef.current;
+
+      if (!force && !stateChanged && sig === lastSentSigRef.current && elapsed < 18000) return;
+      if (!force && !stateChanged && elapsed < 420) return;
 
       lastSentSigRef.current = sig;
+      lastSentMoveRef.current = st.moving;
+      lastSentDirRef.current = st.dir;
+      lastSentSwingRef.current = st.swing;
       lastSentAtRef.current = now;
+
       void writePresence({
         uid: user.uid,
         name: st.name,
@@ -245,11 +299,16 @@ export default function App() {
         up: st.up,
         side: st.side,
         eq: st.eq,
+        moving: st.moving,
+        swing: st.swing,
+        vx: st.vx,
+        vy: st.vy,
       });
     };
 
+    pushPresenceRef.current = pushPresence;
     pushPresence(true);
-    const id = window.setInterval(() => pushPresence(false), 1800);
+    const id = window.setInterval(() => pushPresence(false), 450);
 
     const handleBeforeUnload = () => {
       void clearPresence(user.uid);
@@ -257,6 +316,7 @@ export default function App() {
     window.addEventListener('beforeunload', handleBeforeUnload);
 
     return () => {
+      pushPresenceRef.current = () => {};
       window.clearInterval(id);
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
@@ -294,15 +354,34 @@ export default function App() {
       const api = apiRef.current;
       if (!user || !api) return;
       const st = api.getPlayerState();
-      await sendChatMessage({
+      const name = st.name || displayLogin(user);
+      const tempId = `opt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const optimistic: ChatMsg = {
+        id: tempId,
         uid: user.uid,
-        name: st.name || displayLogin(user),
+        name,
         cls: st.cls || 'barb',
         lvl: st.lvl || 1,
         zone: st.zone || 0,
         channel,
-        text,
-      });
+        text: text.trim().slice(0, 200),
+        createdAtMs: Date.now(),
+      };
+      setOptimisticMsgs((prev) => [...prev.slice(-10), optimistic]);
+      try {
+        await sendChatMessage({
+          uid: user.uid,
+          name,
+          cls: st.cls || 'barb',
+          lvl: st.lvl || 1,
+          zone: st.zone || 0,
+          channel,
+          text,
+        });
+      } catch (err) {
+        setOptimisticMsgs((prev) => prev.filter((m) => m.id !== tempId));
+        throw err;
+      }
     },
     [user],
   );
@@ -318,6 +397,7 @@ export default function App() {
 
   const accountName = displayLogin(user);
   const showRealEmail = !!user?.email && !user.email.endsWith(`@${LOGIN_EMAIL_DOMAIN}`);
+  const zoneOnlineCount = remotePlayers.length + botsInZone + (user ? 1 : 0);
 
   return (
     <ErrorBoundary>
@@ -371,9 +451,9 @@ export default function App() {
           <div id="toast" aria-live="polite" />
           {user && !inSelect && (
             <ChatPanel
-              messages={chatMsgs}
+              messages={mergedChatMsgs}
               currentZone={currentZone}
-              onlineCount={remotePlayers.length + 1}
+              onlineCount={zoneOnlineCount}
               myUid={user.uid}
               onSend={handleSendChat}
               getZoneName={(z) => apiRef.current?.getZoneName(z) || 'Локация'}
@@ -443,9 +523,24 @@ export default function App() {
                   </div>
                 </div>
                 <p className="oacc-note">
-                  В текущей локации онлайн: <b>{remotePlayers.length + 1}</b>. Все герои и прогресс
-                  хранятся на сервере.
+                  В текущей локации онлайн: <b>{zoneOnlineCount}</b>. Все герои и прогресс хранятся
+                  на сервере.
                 </p>
+                {botsSummary.length > 0 && (
+                  <div className="oacc-bots">
+                    <div className="oacc-bots-title">В мире всегда онлайн:</div>
+                    {botsSummary.map((b) => (
+                      <div key={b.id} className="oacc-bot-row">
+                        <b>
+                          {b.name} <small>Ур. {b.lvl}</small>
+                        </b>
+                        <span>
+                          {b.zoneName} · {b.activity}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <div className="oacc-actions">
                   <button
                     type="button"

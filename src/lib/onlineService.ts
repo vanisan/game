@@ -54,6 +54,10 @@ export interface PresencePayload {
   up: number;
   side: '' | 'hell' | 'heaven';
   eq: Record<string, string>;
+  moving: boolean;
+  swing: number;
+  vx: number;
+  vy: number;
 }
 
 export interface RemotePlayer extends PresencePayload {
@@ -186,6 +190,10 @@ export async function writePresence(p: PresencePayload): Promise<void> {
       up: Math.round(clampNum(p.up, 0, 15, 0)),
       side: safeSide,
       eq: sanitizeEq(p.eq),
+      moving: !!p.moving,
+      swing: Math.round(clampNum(p.swing, 0, 1000000, 0)),
+      vx: Math.round(clampNum(p.vx, -200, 200, 0) * 10) / 10,
+      vy: Math.round(clampNum(p.vy, -200, 200, 0) * 10) / 10,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -241,6 +249,10 @@ export function subscribeZonePresence(
           up: clampNum(d.up, 0, 15, 0),
           side: d.side === 'hell' || d.side === 'heaven' ? d.side : '',
           eq: sanitizeEq(d.eq),
+          moving: !!d.moving,
+          swing: clampNum(d.swing, 0, 1000000, 0),
+          vx: clampNum(d.vx, -200, 200, 0),
+          vy: clampNum(d.vy, -200, 200, 0),
           updatedAtMs: updatedAtMs || now,
         });
       });

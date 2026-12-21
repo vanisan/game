@@ -2770,3 +2770,41 @@ h3 {
   border-color: #d4b26a;
   color: #f9e6ad;
 }
+.oacc-bots {
+  padding: 8px 10px;
+  background: rgba(16, 13, 10, 0.72);
+  border: 1px solid #4e4231;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.oacc-bots-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #80ffd0;
+  letter-spacing: 0.02em;
+}
+.oacc-bot-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: #ded4c1;
+}
+.oacc-bot-row b {
+  color: #f5e6bf;
+  white-space: nowrap;
+}
+.oacc-bot-row b small {
+  font-weight: 600;
+  color: #b7aa94;
+}
+.oacc-bot-row span {
+  font-size: 11px;
+  color: #b7c8bc;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
