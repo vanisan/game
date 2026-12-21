@@ -12,9 +12,18 @@ export function startGame(opts = {}) {
     setSfxVol: () => {},
     getAudioCfg: () => ({ on: true, music: 0.42, sfx: 0.68 }),
     enterSelect: () => {},
+    getSlotsSnapshot: () => [null, null, null],
+    applyCloudSlots: () => {},
+    setOnlineHooks: () => {},
+    getPlayerState: () => ({ active: false, zone: 0, x: 0, y: 0, dir: 'd', flip: false, moving: false, name: '', cls: 'barb', lvl: 1, skin: 0, hair: 0, style: 0, up: 0, side: '', eq: {} }),
+    setRemotePlayers: () => {},
+    getZoneName: () => '',
+    showToast: () => {},
   };
   if (_started) return noopApi;
   _started = true;
+  let onlineHooks = {};
+  const remotePlayers = [];
   let _stopped = false;
   let _raf = 0;
   const _cleanups = [];
@@ -3238,7 +3247,7 @@ styleSets();
 /* ===== ЗОНЫ, БОССЫ, ЗАДАНИЯ ===== */
 /* Карта мира. mobs: [имя, модель, уровень]; tp: цена открытия телепорта; biome: см. world.js */
 const ZONES=[
- {id:'vil',name:'Деревня Ольха',town:1,lv:[1,1],biome:'village',w:30,h:34,tp:0,tint:null},
+ {id:'vil',name:'Говорящий Остров',town:1,lv:[1,1],biome:'village',w:50,h:48,tp:0,tint:null},
  {id:'l1',name:'Ольховая опушка',lv:[1,4],biome:'meadow',w:30,h:34,tp:100,tint:null,mt:null,mobs:[['Волк','wolf',2],['Бурый медведь','bear',4]],boss:['Вожак стаи',6]},
  {id:'l2',name:'Тихий бор',lv:[5,8],biome:'pine',w:30,h:34,tp:200,tint:null,mt:null,mobs:[['Бурый медведь','bear',6],['Орк-разведчик','orc',8]],boss:['Бурый хозяин',10]},
  {id:'l3',name:'Рыжая роща',lv:[9,12],biome:'autumn',w:30,h:34,tp:300,tint:'#ffcf8a',mt:null,mobs:[['Саблезубый тигр','tiger',10],['Орк-налётчик','orc',12]],boss:['Полосатый царь',14]},
@@ -4010,16 +4019,267 @@ function stall(c1,c2){const A=pArt(72,68);
  A.dot('#22242c',35,34,2,6);A.dot('#ffc858',34,39,4,4);return A.done()}
 function pier(){const A=pArt(32,32);A.layer('#463226',a=>a.rect(0,0,32,32),true);
  for(let y=0;y<32;y+=8){A.dot('#221610',0,y+7,32,1);A.dot('#5c4434',0,y,32,1);A.dot('#1c1e26',4+(y%16),y+3,1,1);A.dot('#1c1e26',22,y+3,1,1)}return A.done()}
+
+/* ===== ГОВОРЯЩИЙ ОСТРОВ (Talking Island Village, Lineage 2) ===== */
+function tiTree(s){const r=_pr(s|1),W=92,H=96,cx=46,A=pArt(W,H,1,0,0,1.25);
+ const cols=['#3c5a24','#4b6b2b','#5d7e34','#324c1f'];const base=cols[r()*cols.length|0],hi=_lush(base,.28,[226,232,130]),lo=_deep(base,.36,[16,24,14]);
+ A.layer('#182212',a=>a.ell(cx,H-5,21,5.5),true);
+ A.layer('#4c3824',a=>{a.taper(cx,50,10,cx,H-6,15);a.poly([[cx-8,H-13],[cx-15,H-5],[cx,H-3],[cx+15,H-5],[cx+8,H-13]])});
+ A.layer('#6d5236',a=>a.taper(cx-2,52,3,cx-3,H-8,4),true);
+ A.layer('#2c1f14',a=>{a.line(cx+2,55,cx+3,H-9,1.8);a.line(cx-1,64,cx-2,H-7,1.4)},true);
+ const p=[[cx,34,26,21],[cx-18,39,18,16],[cx+19,38,18,15],[cx-10,20,20,17],[cx+12,21,19,16],[cx,14,16,13]];
+ for(const[x,y,rx,ry]of p)_leafCluster(A,x+(r()-.5)*4,y+(r()-.5)*3,rx,ry,base,hi,lo,r,8);
+ return A.done()}
+
+function tiObelisk(){const W=84,B=152,H=166,A=pArt(W,H,1,0,6,1.35),cx=42;
+ const stDk='#443832',stMd='#6a5a4d',stHi='#968270',stRim='#bca892';
+ const brDk='#2c221d',brMd='#584638',ochre='#b88e66',ochreDk='#7e5c3e';
+ /* мягкая тень и ступенчатый восьмигранный пьедестал из тёплого камня */
+ A.layer('#1a1612',a=>a.ell(cx,B-5,34,8.5),true);
+ A.layer(stDk,a=>a.ell(cx,B-8,31,8));
+ A.layer(stMd,a=>a.ell(cx,B-10,27,7));
+ A.layer(stHi,a=>a.ell(cx,B-13,22,5.6));
+ /* 4 угловых контрфорса основания */
+ for(const sx of[-1,1]){
+  A.layer(stDk,a=>a.poly([[cx+sx*13,B-12],[cx+sx*24,B-12],[cx+sx*20,B-28],[cx+sx*12,B-30]]));
+  A.layer(stRim,a=>a.poly([[cx+sx*12,B-30],[cx+sx*20,B-28],[cx+sx*18,B-34],[cx+sx*12,B-35]]),true)}
+ /* массивная квадратная тумба с карнизами */
+ A.layer(stMd,a=>a.rect(cx-16,B-34,32,20));
+ A.layer(stDk,a=>a.rect(cx-19,B-36,38,4));
+ A.layer(stRim,a=>a.rect(cx-18,B-39,36,3.5));
+ A.layer(brMd,a=>a.rect(cx-11,B-30,22,12),true);
+ /* высокий сужающийся ствол обелиска с глубокой аркой-нишей */
+ A.layer(stMd,a=>a.poly([[cx-13,B-39],[cx+13,B-39],[cx+10,48],[cx-10,48]]));
+ A.layer(stHi,a=>a.poly([[cx-12,B-40],[cx-5,B-40],[cx-4,49],[cx-9,49]]),true);
+ /* глубокая ниша и рельефный столп/меч внутри (узнаваемая деталь из La2!) */
+ A.layer(brDk,a=>a.poly([[cx-6.5,B-45],[cx-6.5,64],[cx,58],[cx+6.5,64],[cx+6.5,B-45]]),true);
+ A.layer('#685c4e',a=>{a.rect(cx-1.6,66,3.2,40);a.rect(cx-4.5,73,9,2.4)},true,'metal');
+ A.layer('#c8b89a',a=>a.rect(cx-.6,66,1.2,38),true,'metal');
+ /* верхний резной карниз-фриз с зубцами */
+ A.layer(stDk,a=>a.rect(cx-13,44,26,5));
+ A.layer(stRim,a=>a.rect(cx-15,40,30,4.5));
+ for(let x=cx-12;x<=cx+10;x+=4.5)A.dot(brDk,x,45,2.2,2.4);
+ /* крутая пирамидальная каменная крыша (характерный охристо-терракотовый оттенок) */
+ A.layer(ochreDk,a=>a.poly([[cx-14,40],[cx+14,40],[cx+5.5,14],[cx-5.5,14]]));
+ A.layer(ochre,a=>a.poly([[cx-13,39],[cx+2,39],[cx+1,15],[cx-5,15]]),true);
+ /* верхний фонарь и высокий тонкий шпиль */
+ A.layer(stMd,a=>a.rect(cx-5.5,11,11,4));
+ A.layer(stHi,a=>a.poly([[cx-4,11],[cx+4,11],[cx+2,4],[cx-2,4]]));
+ A.layer('#3a322e',a=>a.poly([[cx-1.8,5],[cx,-3],[cx+1.8,5]]),true,'metal');
+ return A.done()}
+
+function tiTemple(){const W=216,B=204,H=258,A=pArt(W,H,1,0,42,1.15),cx=108;
+ const stDk='#3c342e',stMd='#60544b',stHi='#86776a',stRim='#a69686';
+ const rfDk='#1c1717',rfMd='#2e2624',rfHi='#483c36',oak='#2a1d16',iron='#242228';
+ /* тень и каменная терраса-лестница храма Эйнхасад */
+ A.layer('#161312',a=>a.ell(cx,B-10,98,12),true);
+ A.layer(stDk,a=>a.rect(18,B-22,180,14));A.layer(stMd,a=>a.rect(24,B-26,168,6));
+ A.layer(stHi,a=>a.rect(cx-26,B-18,52,5));A.layer(stRim,a=>a.rect(cx-28,B-13,56,4));
+ /* высокий основной корпус храма с контрфорсами */
+ A.layer(stMd,a=>a.rect(20,98,176,84));
+ for(let y=104;y<178;y+=8)for(let x=22+((y/8|0)%2)*8;x<192;x+=16){A.dot(stDk,x,y+7,14,1);A.dot(stHi,x,y,10,1)}
+ for(const bx of[20,56,156,184]){
+  A.layer(stDk,a=>a.poly([[bx,182],[bx+12,182],[bx+10,92],[bx+2,92]]));
+  A.layer(stHi,a=>a.poly([[bx,92],[bx+6,82],[bx+12,92]]),true)}
+ /* витражные стрельчатые окна храма */
+ const lanc=(x,y,ww,wh)=>{
+  A.layer(stDk,a=>a.poly([[x-2,y+wh],[x-2,y+8],[x+ww/2,y-2],[x+ww+2,y+8],[x+ww+2,y+wh]]),true);
+  A.layer('#f0b65a',a=>a.poly([[x,y+wh-1],[x,y+8],[x+ww/2,y+1],[x+ww,y+8],[x+ww,y+wh-1]]),true,'metal');
+  A.layer('#ffe8a0',a=>a.poly([[x+2,y+wh-3],[x+2,y+9],[x+ww/2,y+3],[x+ww/2+1,y+wh-3]]),true,'metal');
+  A.dot(iron,x+ww/2-.5,y+2,1.4,wh-3);A.dot(iron,x,y+wh*.5,ww,1.2)};
+ lanc(38,116,12,28);lanc(166,116,12,28);lanc(74,118,10,24);lanc(132,118,10,24);
+ /* грандиозная двускатная тёмно-сланцевая крыша (точно как на скриншотах!) */
+ A.layer(rfDk,a=>a.poly([[6,104],[44,48],[172,48],[210,104]]));
+ for(let row=0;row<10;row++){const y=48+row*5.6,ins=38*(1-(row+.4)/10.4);
+  for(let x=ins+((row%2)*6);x<W-ins-8;x+=12)A.layer((row+x/12|0)%2?rfMd:rfHi,a=>a.poly([[x,y],[x+11,y],[x+11,y+4.6],[x+5.5,y+6],[x,y+4.6]]),true)}
+ A.layer(oak,a=>{a.line(5,104,44,48,5);a.line(211,104,172,48,5);a.rect(42,45,132,5)});
+ /* центральная передняя щипцовая стена + входной портал */
+ A.layer(stMd,a=>a.poly([[cx-34,182],[cx-34,104],[cx,58],[cx+34,104],[cx+34,182]]));
+ A.layer(rfDk,a=>a.poly([[cx-40,108],[cx,50],[cx+40,108],[cx+34,110],[cx,59],[cx-34,110]]),true);
+ /* круглое окно-роза над входом */
+ A.layer(stDk,a=>a.ell(cx,104,12,12),true);A.layer('#e8ac4e',a=>a.ell(cx,104,9,9),true,'metal');
+ A.layer('#fff0a8',a=>a.ell(cx-1,102,4.5,4.5),true,'metal');
+ A.dot(iron,cx-1,95,2,18);A.dot(iron,cx-9,103,18,2);
+ /* арочный главный портал */
+ A.layer(stDk,a=>a.poly([[cx-20,182],[cx-20,140],[cx-13,127],[cx,121],[cx+13,127],[cx+20,140],[cx+20,182]]));
+ A.layer('#1d1412',a=>a.poly([[cx-14,182],[cx-14,143],[cx-8,132],[cx,128],[cx+8,132],[cx+14,143],[cx+14,182]]),true);
+ A.layer('#4c3020',a=>a.poly([[cx-12,182],[cx-12,144],[cx-7,134],[cx,130],[cx+7,134],[cx+12,144],[cx+12,182]]),true);
+ A.dot('#281810',cx-.8,130,1.6,52);
+ /* тёплые настенные фонари у входа */
+ for(const lx of[cx-25,cx+20]){A.layer(iron,a=>a.rect(lx,146,5,7),true,'metal');A.dot('#ffda76',lx+1,147,3,5)}
+ /* высокая квадратная колокольня и острый тёмный шпиль храма */
+ A.layer(stMd,a=>a.rect(cx-18,16,36,42));
+ A.layer(stHi,a=>a.rect(cx-17,18,10,38),true);
+ A.layer(stDk,a=>a.rect(cx-21,13,42,4));
+ A.layer('#1e1818',a=>a.poly([[cx-6,44],[cx-6,26],[cx,21],[cx+6,26],[cx+6,44]]),true);
+ A.layer(rfDk,a=>a.poly([[cx-22,14],[cx+22,14],[cx+3,-18],[cx-3,-18]]));
+ A.layer(rfHi,a=>a.poly([[cx-20,13],[cx-1,13],[cx-1,-16],[cx-3,-16]]),true);
+ A.layer(iron,a=>a.rect(cx-1,-38,2,22),true,'metal');
+ return A.done()}
+
+function tiHouse(w,kind='cottage'){
+ const W=w*T*2,B=140,H=152,A=pArt(W,H,1,0,6,1.25),M=W/2,r=_pr((W*43+kind.length*97+kind.charCodeAt(0)*19)|1);
+ const stDk='#403832',stMd='#685b4f',stHi='#8d7e6f';
+ const plas='#d8cbb2',plasSh='#b4a48a',plasHi='#ece2ce';
+ const oakDk='#2c1e16',oakMd='#463122',oakHi='#634732';
+ /* фирменная тёплая терракотово-оранжевая черепица Talking Island */
+ const rfDk=kind==='smith'?'#5c2818':'#6e3018',rfMid=kind==='smith'?'#8a3c20':'#a84e26',rfHi=kind==='smith'?'#b2582c':'#ce6c36';
+ const isGuild=kind==='guild',isSmith=kind==='smith',isShop=kind==='shop',isArm=kind==='armory',isWh=kind==='warehouse';
+ A.layer('#181410',a=>a.ell(M,B-5,W*.47,5.5),true);
+ /* нижний ярус из грубого тёплого серо-бурого камня */
+ A.layer(stMd,a=>a.rect(10,88,W-20,46));
+ for(let y=90;y<132;y+=6)for(let x=12+((y/6|0)%2)*6;x<W-15;x+=12){
+  const bw=Math.min(11,W-12-x),st=r()>.55?stHi:r()>.4?stMd:stDk;
+  A.layer(st,a=>a.rect(x,y,bw,4.8),true);A.dot(stDk,x,y+5,bw,1)}
+ /* верхний выступающий фахверковый этаж со светлой штукатуркой и тёмным дубом */
+ A.layer(plasSh,a=>a.rect(7,56,W-14,34));
+ A.layer(plas,a=>a.rect(8,56,W-16,32),true);
+ A.layer(plasHi,a=>a.rect(9,57,W-18,5),true);
+ /* кронштейны и дубовые балки (характерный крест-накрест фахверк) */
+ A.layer(oakDk,a=>a.rect(6,87,W-12,4),true);
+ for(let x=12;x<=W-14;x+=14)A.layer(oakMd,a=>a.poly([[x,90],[x+4,90],[x+2.5,96],[x,96]]),true);
+ A.layer(oakMd,a=>{
+  a.rect(8,56,W-16,3.5);a.rect(8,72,W-16,2.8);
+  const cols=W>=140?[8,Math.round(W*.28),M-2,Math.round(W*.72)-2,W-12]:[8,M-2,W-12];
+  for(const x of cols)a.rect(x,56,3.5,32);
+  a.line(10,86,28,58,2.5);a.line(W-10,86,W-28,58,2.5);
+  if(W>=120){a.line(10,58,28,86,2.2);a.line(W-10,58,W-28,86,2.2)}});
+ /* дверь и крыльцо */
+ const dw=isWh?28:20,dx=isSmith?M-20:M-dw/2;
+ A.layer(stDk,a=>a.rect(dx-3,128,dw+6,6));
+ A.layer(oakDk,a=>a.rect(dx-2,98,dw+4,34));
+ A.layer(oakMd,a=>a.rect(dx,100,dw,32),true);
+ for(let x=dx+5;x<dx+dw-2;x+=5)A.dot(oakDk,x,100,1,32);
+ if(isWh){A.layer('#3a281e',a=>a.rect(dx-4,94,dw+8,5),true);A.dot('#c8a248',dx+dw/2-2,115,4,3)}
+ else{A.dot('#d4aa4c',dx+dw-5,115,2,2)}
+ /* кузнечный горн с тёплым сиянием углей */
+ if(isSmith){
+  const fx=M+8;
+  A.layer(stDk,a=>a.rect(fx,106,24,26));
+  A.layer('#281410',a=>a.poly([[fx+3,128],[fx+3,115],[fx+12,110],[fx+21,115],[fx+21,128]]),true);
+  A.layer('#ff6822',a=>a.rect(fx+6,118,12,8),true,'metal');
+  A.layer('#ffd85c',a=>a.rect(fx+9,120,6,4),true,'metal')}
+ /* тёплые окна в деревянных наличниках */
+ const win=(x,y,ww,wh)=>{
+  A.layer(oakDk,a=>a.rect(x-2,y-2,ww+4,wh+4),true);
+  A.layer('#e4a84c',a=>a.rect(x,y,ww,wh),true,'metal');
+  A.layer('#ffe498',a=>a.rect(x+1,y+1,ww*.5,wh*.5),true,'metal');
+  A.dot(oakDk,x+ww/2-.5,y,1.2,wh);A.dot(oakDk,x,y+wh/2-.5,ww,1.2)};
+ if(W>=140){win(22,102,12,14);win(W-34,102,12,14);win(22,62,10,10);win(W-32,62,10,10)}
+ else{win(18,103,10,12);win(W-28,103,10,12);win(M-5,62,10,10)}
+ /* массивная каменная труба */
+ const chx=W-38;
+ A.layer(stMd,a=>a.rect(chx,2,14,48));A.dot(stDk,chx,12,14,1);A.dot(stDk,chx,22,14,1);
+ A.layer(stDk,a=>a.rect(chx-2,0,18,5));A.layer(stHi,a=>a.rect(chx-3,-2,20,3));
+ /* крутая терракотово-оранжевая черепичная крыша */
+ A.layer(rfDk,a=>a.poly([[-2,60],[16,12],[W-16,12],[W+2,60]]));
+ for(let row=0;row<9;row++){const y=12+row*5.3,ins=16*(1-(row+.4)/9.4);
+  for(let x=ins+((row%2)*4.5);x<W-ins-6;x+=9){
+   const sh=r()>.55?rfHi:r()>.35?rfMid:rfDk;
+   A.layer(sh,a=>a.poly([[x,y],[x+9,y],[x+9,y+4.4],[x+4.5,y+6],[x,y+4.4]]),true);
+   A.dot(rfDk,x,y+4.8,9,1)}}
+ A.layer(oakDk,a=>{a.line(-2,60,16,12,4);a.line(W+2,60,W-16,12,4);a.rect(14,10,W-28,4)});
+ /* дормер / слуховое окошко или гильдейский конёк */
+ if(isGuild||kind==='cottageL'){
+  A.layer(plasSh,a=>a.poly([[M-16,46],[M-16,28],[M,12],[M+16,28],[M+16,46]]));
+  A.layer(rfDk,a=>a.poly([[M-22,32],[M,7],[M+22,32],[M+16,33],[M,14],[M-16,33]]),true);
+  win(M-5,26,10,12)}
+ /* вывеска/знамя по назначению здания */
+ if(isGuild){A.layer('#8c1e24',a=>a.poly([[M-26,88],[M-14,88],[M-14,108],[M-20,102],[M-26,108]]),true);A.dot('#e4c064',M-22,92,4,8)}
+ else if(isShop){A.layer('#2c6a42',a=>a.rect(dx+dw+6,100,10,9),true);A.dot('#f0e088',dx+dw+8,102,6,5)}
+ else if(isArm){A.layer('#2c446a',a=>a.rect(dx-16,100,10,11),true);A.dot('#d8e2ee',dx-13,102,4,7)}
+ return A.done()}
+
+function tiWall(dir='\\'){const W=46,H=58,A=pArt(W,H,1,0,12,1.25);
+ const stDk='#40362f',stMd='#6a5c4f',plas='#cfc2aa',rfDk='#682e18',rfMd='#a04824',rfHi='#c66434';
+ if(dir==='\\'){
+  A.layer('#181410',a=>a.poly([[0,16],[44,44],[46,40],[4,12]]),true);
+  A.layer(stMd,a=>a.poly([[0,16],[46,42],[46,34],[0,8]]));
+  A.layer(plas,a=>a.poly([[0,8],[46,34],[46,20],[0,-4]]));
+  A.layer(rfDk,a=>a.poly([[-2,-3],[48,22],[48,14],[-2,-10]]));
+  A.layer(rfMd,a=>a.poly([[-2,-5],[48,20],[48,14],[-2,-10]]),true);
+  A.layer(rfHi,a=>a.line(0,-8,46,16,2.2),true);
+  A.dot(stDk,18,12,3,18);A.dot(stDk,32,20,3,18);
+ }else{
+  A.layer('#181410',a=>a.poly([[0,40],[44,12],[46,16],[2,44]]),true);
+  A.layer(stMd,a=>a.poly([[0,34],[46,8],[46,16],[0,42]]));
+  A.layer(plas,a=>a.poly([[0,20],[46,-4],[46,8],[0,34]]));
+  A.layer(rfDk,a=>a.poly([[-2,14],[48,-10],[48,-3],[-2,22]]));
+  A.layer(rfMd,a=>a.poly([[-2,14],[48,-10],[48,-5],[-2,20]]),true);
+  A.layer(rfHi,a=>a.line(0,16,46,-8,2.2),true);
+  A.dot(stDk,14,20,3,18);A.dot(stDk,28,12,3,18);
+ }
+ return A.done()}
+
+function tiTurret(){const W=44,B=76,H=86,A=pArt(W,H,1,0,5,1.25),cx=22;
+ A.layer('#181410',a=>a.ell(cx,B-5,18,5.5),true);
+ A.layer('#5e5045',a=>a.rect(cx-12,34,24,38));
+ A.layer('#857464',a=>a.rect(cx-11,36,8,34),true);
+ A.layer('#cfc2aa',a=>a.rect(cx-13,26,26,11));
+ A.layer('#3e2b1d',a=>a.rect(cx-14,35,28,3),true);
+ A.dot('#221814',cx-2,48,4,8);
+ A.layer('#6e3018',a=>a.poly([[cx-18,28],[cx,2],[cx+18,28]]));
+ A.layer('#b25228',a=>a.poly([[cx-16,27],[cx,4],[cx-1,27]]),true);
+ A.layer('#3e2b1d',a=>a.rect(cx-.8,-2,1.6,6),true,'metal');
+ return A.done()}
+
+function tiGate(dir='\\'){const W=112,B=104,H=112,A=pArt(W,H,1,0,6,1.2),cx=56;
+ /* парные угловые башенки ворот + надвратный деревянный фахверковый мост (можно пройти под ним!) */
+ const tw=(x)=>{
+  A.layer('#181410',a=>a.ell(x,B-8,14,4.5),true);
+  A.layer('#64564a',a=>a.rect(x-10,44,20,48));
+  A.layer('#cfc2aa',a=>a.rect(x-11,32,22,14));
+  A.layer('#3e2b1d',a=>a.rect(x-12,44,24,3),true);
+  A.dot('#221814',x-2,56,4,9);
+  A.layer('#6e3018',a=>a.poly([[x-15,34],[x,10],[x+15,34]]));
+  A.layer('#b4542a',a=>a.poly([[x-13,33],[x,12],[x-1,33]]),true)};
+ const dy=dir==='\\'?6:-6;
+ tw(18);tw(94);
+ /* деревянный крытый мост над проходом ворот */
+ A.layer('#3a271b',a=>a.poly([[24,36],[88,36+dy],[88,52+dy],[24,52]]));
+ A.layer('#cfc2aa',a=>a.poly([[24,38],[88,38+dy],[88,49+dy],[24,49]]),true);
+ for(let x=30;x<=84;x+=9)A.layer('#463122',a=>a.rect(x,37+(x-24)/64*dy,2.5,14),true);
+ A.layer('#6e3018',a=>a.poly([[20,38],[88,38+dy],[84,26+dy],[24,26]]));
+ A.layer('#b4542a',a=>a.poly([[22,36],[86,36+dy],[82,27+dy],[26,27]]),true);
+ A.layer('#2c1e16',a=>a.line(24,52,88,52+dy,3),true);
+ return A.done()}
+
+function tiLighthouse(){const W=116,B=192,H=214,A=pArt(W,H,1,0,10,1.15),cx=58;
+ const stDk='#5c5c62',stMd='#8d8e94',stHi='#bcc0c6',stRim='#dce0e6';
+ /* скалистый травянистый мыс у подножия маяка Talking Island */
+ A.layer('#2a3620',a=>a.ell(cx,B-14,52,18));
+ A.layer('#485832',a=>a.ell(cx,B-19,44,12));
+ A.layer('#606066',a=>a.poly([[18,B-14],[34,B-36],[82,B-36],[98,B-14]]));
+ A.layer('#7e8086',a=>a.poly([[26,B-18],[38,B-38],[68,B-38],[74,B-18]]),true);
+ /* высокий стройный светло-серый каменный ствол маяка */
+ A.layer(stMd,a=>a.poly([[cx-20,B-34],[cx+20,B-34],[cx+11,54],[cx-11,54]]));
+ A.layer(stHi,a=>a.poly([[cx-18,B-35],[cx-2,B-35],[cx-1,55],[cx-10,55]]),true);
+ for(let y=74;y<B-36;y+=16)A.dot(stDk,cx-14,y,28,1.5);
+ A.layer('#2c2d34',a=>a.poly([[cx-5,B-36],[cx-5,B-54],[cx,B-58],[cx+5,B-54],[cx+5,B-36]]),true);
+ /* расклешённая готическая галерея с 4 башенками (узнаваемый силуэт с фото!) */
+ A.layer(stMd,a=>a.poly([[cx-12,56],[cx+12,56],[cx+23,36],[cx-23,36]]));
+ A.layer(stRim,a=>a.rect(cx-25,32,50,5));
+ for(const sx of[-1,1]){
+  A.layer(stHi,a=>a.poly([[cx+sx*19,36],[cx+sx*25,36],[cx+sx*22,18]]));
+  A.layer(stDk,a=>a.poly([[cx+sx*8,34],[cx+sx*14,34],[cx+sx*11,16]]))}
+ /* центральный фонарный ярус и шпиль */
+ A.layer(stMd,a=>a.rect(cx-10,18,20,16));
+ A.layer('#ffe89a',a=>a.rect(cx-4,22,8,7),true,'metal');
+ A.layer(stHi,a=>a.poly([[cx-12,18],[cx,2],[cx+12,18]]));
+ A.layer('#4c5058',a=>a.rect(cx-1,-4,2,8),true,'metal');
+ return A.done()}
+
 /* ---- земля (приглушённая готическая палитра Lineage 2) ---- */
 const PAL0={g:['#203727','#28422b','#345231','#426136','#51703e'],p:['#4c3a32','#5c463b','#6d5346','#7d6051','#8e6f5d'],s:['#424552','#505362','#5f6272','#707384','#838697'],w:['#122e4c','#183c60','#1e4b74','#265d88','#3272a0'],
  d:['#9e885a','#ad9666','#bca474','#cab282','#d8c292'],m:['#232a21','#2d3527','#38412d','#444e33','#525c39'],a:['#1d1c22','#27252c','#33303a','#3f3b47','#4e4956'],
  l:['#5a1006','#9a2a0a','#d24a10','#f2801c','#ffc23c'],r:['#363640','#454550','#565662','#686874','#7b7b88'],b:['#2f221a','#3c2c21','#4b3729','#5c4332','#6e513c'],h:['#302c40','#3d3852','#4c4666','#5d567a','#716890']};
-const PALX={pine:{g:['#1c382e','#224433','#2c5238','#3a623c','#497044']},autumn:{g:['#3d4826','#4e582a','#66622c','#7f6e30','#987e38']},heath:{g:['#2e3a32','#3b483b','#4b5a45','#5e6c54','#738064']},
+const PALX={village:{g:['#384a26','#485c30','#596d3a','#6b7f44','#7d9150'],p:['#6d5a40','#7f694a','#937a56','#a68d64','#b89e74'],s:['#6e6254','#7e7162','#908271','#a29381','#b5a694'],d:['#a89872','#b8a880','#c8b88e','#d6c8a0','#e4d8b2'],w:['#20506e','#2c6484','#3b7b9a','#5094b2','#6eb0c8']},
+ pine:{g:['#1c382e','#224433','#2c5238','#3a623c','#497044']},autumn:{g:['#3d4826','#4e582a','#66622c','#7f6e30','#987e38']},heath:{g:['#2e3a32','#3b483b','#4b5a45','#5e6c54','#738064']},
  swamp:{g:['#223024','#2a3b2a','#354630','#415336','#4f613e'],w:['#1e3428','#264230','#2f5038','#3b6140','#4c7448']},rock:{g:PAL0.r},volcano:{g:PAL0.a},lair:{g:['#17141a','#201c24','#2a262f','#35303b','#413b48']},
  seacave:{a:['#102438','#163048','#1e3e58','#284e68','#34607a'],w:['#125a7a','#1a789c','#2498ba','#3cc0d8','#78ecf4'],r:['#2a4456','#36566a','#44687e','#547c94','#6894aa']},
  sealair:{a:['#0c1e34','#122a44','#183856','#224868','#2e5a7c'],w:['#105880','#1a7ca8','#28a4cc','#48d0ec','#8cf8ff'],r:['#24465c','#305a74','#3e708e','#4e88a6','#64a2c0']},
  dune:{g:PAL0.d},coast:{w:['#14527a','#1b6890','#2882a6','#449eb8','#6bb8c8']},isle:{w:['#14527a','#1b6890','#2882a6','#449eb8','#6bb8c8']}};
-const TUFT={autumn:['#b88230','#4e381c'],pine:['#4a7644','#172c22'],heath:['#7c6c98','#2c2a3a'],swamp:['#5d7844','#192418']};
+const TUFT={village:['#7a8d42','#364622'],autumn:['#b88230','#4e381c'],pine:['#4a7644','#172c22'],heath:['#7c6c98','#2c2a3a'],swamp:['#5d7844','#192418']};
 const hash=(x,y)=>{const v=Math.sin(x*127.1+y*311.7)*43758.5453;return v-Math.floor(v)};
 const noise=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),f=x-i,q=y-j,s=t=>t*t*(3-2*t);return(hash(i,j)*(1-s(f))+hash(i+1,j)*s(f))*(1-s(q))+(hash(i,j+1)*(1-s(f))+hash(i+1,j+1)*s(f))*s(q)};
 function makeBase(m,bio){const{w:MW_,h:MH_,ground:G}=m,N=T*2,W2=MW_*N,H2=MH_*N,base=cv(W2,H2),g=base.getContext('2d');
@@ -4232,7 +4492,7 @@ const LOOK={
  ship:(s,h,st,b)=>[s,h,st,b,{armor:'leather4',legs:'legs4',boots:'boots4',helm:'hood4',weapon:'sword4',cape:'cape4'},'ship'],
  hero:(s,h,st,b)=>[s,h,st,b,{armor:'leather4',legs:'legs4',boots:'boots4',weapon:'sword4',helm:'hood4',cape:'cape4'},'hero',0,1]};
 const TOWNNPC={
- vil:{supply:['Купец Ярин',1,3,0,1],quest:['Староста Бран',1,4,1,1],shop:['Торговка Мила',0,3,2,0],smith:['Кузнец Торв',2,2,0,1],guard:['Страж Ивар',0,1,0,0],tp:['Мастер порталов Лиан',1,0,1,1],inn:['Трактирщица Рута',0,3,2,0],hero:['Героиня Эйра',0,1,1,0]},
+ vil:{supply:['Оружейная · Ярин',1,3,0,1],quest:['Храм Эйнхасад · Бран',1,4,1,1],shop:['Бакалея · Мила',0,3,2,0],smith:['Кузнец · Торв',2,2,0,1],guard:['Страж · Ивар',0,1,0,0],tp:['Хранитель · Лиан',1,0,1,1],inn:['Склад · Рута',0,3,2,0],hero:['Гильдия · Эйра',0,1,1,0]},
  c1:{supply:['Купец Гром',1,3,0,1],quest:['Староста Дорн',2,4,0,1],shop:['Торговец Ульф',1,2,0,1],smith:['Кузнец Харальд',2,1,0,1],guard:['Страж Берт',1,0,0,0],tp:['Мастер порталов Сайра',0,2,1,0],inn:['Трактирщик Олаф',1,4,0,1]},
  c2:{supply:['Купчиха Дана',1,3,0,1],quest:['Канцлер Аурелий',0,1,1,1],shop:['Торговка Ливия',0,3,2,0],smith:['Мастер Бор',2,2,0,1],guard:['Капитан Вальд',1,1,0,0],tp:['Мастер порталов Эльмир',1,4,1,1],inn:['Трактирщица Зара',0,0,2,0]},
  port:{supply:['Купец Сабо',1,3,0,1],quest:['Староста Ренн',1,2,0,1],shop:['Торговец Марко',0,4,0,1],smith:['Кузнец Йен',2,1,0,0],guard:['Страж Тео',0,2,0,0],tp:['Мастер порталов Нила',0,3,1,0],inn:['Трактирщик Пим',1,0,0,1],ship:['Капитан Морган',2,1,0,1]},
@@ -4247,17 +4507,91 @@ function ringWall(m,gates,corner){const w=m.w,h=m.h,W=spr('wall',wallP),hit=(x,y
 const ex=(m,side,pos)=>{const Z=ZONES[m.i],e=Z.exits.find(q=>q.side===side);m.exits.push({...exitRect(side,pos,m.w,m.h),side,to:e.to})};
 const HC=['#2e3f56','#5e282a','#2a473f','#3c314a','#5a3b2a'],HW=['#9a948a','#8a8a94','#a09585','#7e808a'];
 const hs=(x,y,wd,i)=>obj(house(wd,HC[i%5],HW[i%4]),x,y,wd,4);
-function genVillage(){const m=newMap(0);seed=1000;const w=30,h=34;
- paint('p',2,10,26,3);paint('p',13,10,3,18);paint('p',5,7,2,3);paint('p',21,7,2,3);paint('s',10,13,9,6);paint('p',19,10,11,4);
- paint('w',2,22,9,7);paint('w',3,21,6,1);paint('w',11,24,2,3);ex(m,'e',10);
- const hit=(x,y)=>m.exits.some(e=>x<e.x+e.w&&x+2>e.x&&y<e.y+e.h&&y+2>e.y);
- for(let x=0;x<w;x+=2){obj(PICK(),x,0,2,2);obj(PICK(),x,h-2,2,2)}for(let y=2;y<h-3;y+=2){obj(PINES[rnd()*3|0],0,y,2,2);if(!hit(28,y))obj(PINES[rnd()*3|0],28,y,2,2)}
- hs(3,3,5,0);hs(19,3,5,1);hs(21,19,5,2);obj(statue(),13,13,2,2);
- [[10,3],[15,4],[25,8],[3,15],[6,17],[24,15],[26,26],[9,30],[4,30],[14,30],[20,29],[26,22]].forEach(([x,y])=>{if(!ground[y]||ground[y][x]==='w'||ground[y][x]==='p')return;obj(PICK(),x,y,2,2)});
- lamps([[12,12],[17,12],[12,19],[17,19]]);obj(spr('cr',crates),22,13,2,1);obj(spr('bar',barrel),23,15,1,1);
+/* 100% планировка Talking Island Village (Lineage 2): ромб со стенами, 4 воротами, морем на СВ, маяком на СЗ, обелиском и Храмом Эйнхасад */
+function genVillage(){const m=newMap(0);seed=1007;const w=50,h=48,CX=23,CY=25,R=16;
+ ex(m,'e',20);
+ /* береговая линия и море на северо-востоке + северная бухта за маяком */
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const cd=x*.85-y*1.05+(noise(x/5,y/5)-.5)*2.8;
+  if(cd>26.5)ground[y][x]='w';
+  else if(cd>23)ground[y][x]='d';
+  if(y<5&&x<20){const nc=y+(noise(x/3,y/3)-.5)*1.8;if(nc<2.6)ground[y][x]='w';else if(nc<4.1&&ground[y][x]!=='w')ground[y][x]='d'}}
+ /* каменистый холм под легендарный маяк Говорящего Острова (СЗ) */
+ for(let y=5;y<=12;y++)for(let x=1;x<=10;x++){const a=(x-5.5)/4.4,b=(y-8.5)/3.2;if(a*a+b*b<=1)ground[y][x]='r'}
+ /* ровные диагональные грунтовые дороги X-перекрёстка через все 4 ворот */
+ const diag=(ax,ay,bx,by,wd=2.2)=>{const st=Math.max(Math.abs(bx-ax),Math.abs(by-ay))*4;
+  for(let i=0;i<=st;i++){const t=i/st,px=ax+(bx-ax)*t,py=ay+(by-ay)*t;
+   for(let j=Math.floor(py-wd);j<=Math.ceil(py+wd);j++)for(let k=Math.floor(px-wd);k<=Math.ceil(px+wd);k++){
+    if(j>=0&&k>=0&&j<h&&k<w&&ground[j][k]!=='w'&&Math.hypot(k-px,j-py)<=wd)ground[j][k]='p'}}};
+ diag(1,6,15,17,1.9);diag(15,17,CX,CY,1.9);   /* СЗ дорога к маяку */
+ diag(CX,CY,31,33,1.9);diag(31,33,43,46,1.9); /* ЮВ главная дорога */
+ diag(1,40,15,33,1.8);diag(15,33,CX,CY,1.8);  /* ЮЗ дорога */
+ diag(CX,CY,31,17,1.8);diag(31,17,49,21,2.0); /* СВ дорога к пляжу и выходу в опушку */
+ /* центральная площадь у Обелиска и площадка Храма Эйнхасад */
+ for(let j=CY-3;j<=CY+3;j++)for(let i=CX-3;i<=CX+3;i++)if(Math.hypot(i-CX,j-CY)<=3.2)ground[j][i]='s';
+ for(let j=33;j<=37;j++)for(let i=19;i<=25;i++)ground[j][i]='s';
+ /* ромбовидный периметр стен с 4 воротами-мостами */
+ const wSL=spr('tiwSL',()=>tiWall('\\')),wFR=spr('tiwFR',()=>tiWall('/')),tur=spr('titur',tiTurret);
+ const isGate=(x,y)=>{
+  if(x+y===32&&x>=14&&x<=16)return true; /* NW */
+  if(x-y===14&&x>=30&&x<=32)return true; /* NE */
+  if(y-x===18&&x>=14&&x<=16)return true; /* SW */
+  if(x+y===64&&x>=30&&x<=32)return true; /* SE */
+  return false};
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  if(Math.abs(x-CX)+Math.abs(y-CY)!==R)continue;
+  if(isGate(x,y))continue;
+  if((x===CX&&Math.abs(y-CY)===R)||(y===CY&&Math.abs(x-CX)===R)){obj(tur,x,y,1,1);continue}
+  const slash=((x<CX&&y<CY)||(x>CX&&y>CY))?'\\':'/';
+  obj(slash==='\\'?wSL:wFR,x,y,1,1)}
+ /* крытые деревянные надвратные мосты Talking Island (проходимые снизу!) */
+ const gSL=spr('tigSL',()=>tiGate('\\')),gFR=spr('tigFR',()=>tiGate('/'));
+ obj(gSL,14,16,3,2,1);obj(gFR,30,16,3,2,1);obj(gFR,14,32,3,2,1);obj(gSL,30,32,3,2,1);
+ /* легендарный маяк на СЗ мысе */
+ obj(spr('tilh',tiLighthouse),4,7,3,2);
+ /* центральный Обелиск / Монумент Говорящего Острова */
+ obj(spr('tiob',tiObelisk),22,23,2,2);
+ /* 7 ключевых зданий и сопутствующие фахверковые дома с дымом из труб */
+ const placeH=(kind,x,y,wd,hasSmoke)=>{const o=obj(spr('tih_'+kind+wd,()=>tiHouse(wd,kind)),x,y,wd,2);if(hasSmoke)o.smoke=[wd*16-15.5,2];return o};
+ placeH('shop',21,13,4,1);          /* Grocery Store (Север) */
+ placeH('cottage',17,18,3,1);       /* NW жилой дом */
+ placeH('cottageL',26,17,3,1);      /* NE жилой дом */
+ placeH('smith',16,21,4,1);         /* Blacksmith Shop (Центр-Запад) */
+ placeH('armory',11,23,4,1);        /* Weapons & Armor (Запад) */
+ placeH('guild',27,21,5,1);         /* Warrior Guild (Центр-Восток) */
+ placeH('warehouse',32,24,4,0);     /* Warehouse (Восток) */
+ placeH('cottage',27,27,4,1);       /* E жилой дом */
+ placeH('cottage',14,27,4,1);       /* SW жилой дом */
+ placeH('cottageL',27,30,3,0);      /* SE домик */
+ /* грандиозный Храм Эйнхасад (Юг) */
+ obj(spr('titemp',tiTemple),19,32,5,3);
+ /* оливково-зелёные деревья внутри и вокруг стен (как на обзоре с воздуха) */
+ const T_=[tiTree(101),tiTree(209),tiTree(317),tiTree(431)],TR=()=>T_[rnd()*T_.length|0];
+ const trees=[
+  [12,10],[17,7],[28,7],[34,11],[40,15],[43,25],[39,34],[36,39],[28,43],[15,43],[8,38],[4,30],[3,20],[5,14],
+  [21,39],[12,33],[4,34],[18,4],[29,40],[40,30],[38,16],[44,28],[10,16],[4,25],
+  [19,16],[25,14],[11,27],[33,29],[23,19],[18,30],[31,20]
+ ];
+ for(const[tx,ty]of trees){if(tx<1||ty<1||tx>=w-2||ty>=h-2)continue;
+  if(ground[ty][tx]==='w'||ground[ty][tx]==='p'||solid[ty][tx]||Math.abs(tx-CX)+Math.abs(ty-CY)===R)continue;
+  if(Math.abs(tx-CX)+Math.abs(ty-CY)<=R+2&&ground[ty][tx]==='s')continue;
+  obj(TR(),tx,ty,1,1)}
+ /* фонари, бочки и ящики у лавок, кузницы, склада и храма */
+ lamps([[20,23],[25,23],[20,27],[25,27],[21,36],[24,36],[22,16],[14,26],[28,24],[31,27]]);
+ obj(spr('cr',crates),31,26,2,1);obj(spr('bar',barrel),35,26,1,1);
+ obj(spr('cr',crates),20,15,2,1);obj(spr('bar',barrel),15,22,1,1);obj(spr('bar',barrel),11,25,1,1);
  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(ground[y][x]==='w')solid[y][x]=1;
- townNpcs(m,ZONES[0],{supply:[21,13],quest:[11,11],shop:[19,11],smith:[8,9],guard:[17,13],tp:[17,16],inn:[11,18],hero:[11,14]});
- m.spawn=[14,17];return m}
+ townNpcs(m,ZONES[0],{
+  shop:[23,16],      /* Grocery Store */
+  supply:[13,26],    /* Weapons and Armor */
+  smith:[18,24],     /* Blacksmith Shop */
+  hero:[29,24],      /* Warrior Guild */
+  guard:[26,25],     /* Warrior Guild Courtyard */
+  inn:[33,27],       /* Warehouse */
+  quest:[22,36],     /* Einhasad Temple */
+  tp:[25,31]         /* Gatekeeper */
+ });
+ m.spawn=[23,27];return m}
 function genC1(){const m=newMap(4),w=34,h=30;seed=1400;ex(m,'n',16);ex(m,'w',12);
  paint('s',16,0,4,14);paint('s',0,12,12,4);paint('s',8,12,18,8);paint('s',2,7,30,3);paint('s',2,19,30,2);paint('s',16,12,4,16);
  ringWall(m,0,true);[[4,3],[10,3],[21,3],[27,3]].forEach(([x,y],i)=>hs(x,y,5,i));[[4,22],[10,22],[22,22],[27,22]].forEach(([x,y],i)=>hs(x,y,5,i+2));
@@ -4480,7 +4814,7 @@ const DAYLEN=720; /* сутки в игре = 12 минут */
 const KF=[[0,[68,84,142]],[4.5,[82,98,154]],[5.6,[188,136,142]],[7,[248,208,170]],[9,[250,244,234]],[12,[255,252,248]],[15,[248,242,228]],[17.4,[246,196,152]],[19,[208,128,122]],[20.6,[98,108,162]],[22,[68,84,142]],[24,[68,84,142]]];
 function kfAt(h){for(let i=1;i<KF.length;i++)if(h<=KF[i][0]){const a=KF[i-1],b=KF[i],t=(h-a[0])/(b[0]-a[0]);return a[1].map((v,j)=>v+(b[1][j]-v)*t)}return KF[KF.length-1][1]}
 const sstep=(a,b,x)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)};
-const BIO={village:{fog:.38,ray:.85,hz:[200,210,224]},meadow:{fog:.35,ray:.9,hz:[206,216,222]},pine:{fog:.62,ray:1.2,hz:[196,212,216]},autumn:{fog:.4,ray:1.05,hz:[234,208,176]},city:{fog:.28,ray:.75,hz:[196,204,220]},heath:{fog:.58,ray:.8,hz:[212,202,228]},
+const BIO={village:{fog:.32,ray:1.0,hz:[208,220,236]},meadow:{fog:.35,ray:.9,hz:[206,216,222]},pine:{fog:.62,ray:1.2,hz:[196,212,216]},autumn:{fog:.4,ray:1.05,hz:[234,208,176]},city:{fog:.28,ray:.75,hz:[196,204,220]},heath:{fog:.58,ray:.8,hz:[212,202,228]},
  swamp:{fog:1,ray:.7,hz:[172,204,182]},rock:{fog:.45,ray:.7,hz:[196,202,216]},capital:{fog:.26,ray:.8,hz:[192,200,218]},coast:{fog:.35,ray:.9,hz:[204,220,228]},dune:{fog:.2,ray:1,hz:[240,218,180]},port:{fog:.42,ray:.85,hz:[192,208,224]},isle:{fog:.4,ray:.95,hz:[198,216,226]},volcano:{fog:.55,ray:.3,hz:[214,150,120]},lair:{fog:.65,ray:.2,hz:[150,132,168]},seacave:{fog:.7,ray:.95,hz:[96,196,220]},sealair:{fog:.75,ray:1.1,hz:[76,204,232]}};
 const LIVE=['meadow','pine','autumn','swamp','village','heath','isle'];
 function lightCalc(){const h=LIGHT.h,f=Math.min(1,Math.max(0,(h-6)/12)),el=(h>=6&&h<=18)?Math.sin(f*Math.PI):0,n=1-sstep(0,.28,el),edge=Math.exp(-Math.pow((el-.2)/.2,2))*(el>0?1:0);
@@ -4606,7 +4940,7 @@ function setClass(k){const C=CLASSES[k];S.cls=k;S.dual=C.dual;S.two=C.two;
  for(const slot in e){const id=e[slot],v=ITEMS[id];if(!v||v.hidden||!usable(id,k)){delete e[slot]}else if(v.lvl>S.lvl){const j=bg.indexOf(null);if(j>=0){bg[j]=id;delete e[slot]}}}
  S.eq=e;const a=S.sk[k]||[1,0,0,0,0];while(a.length<6)a.push(0);S.sk[k]=a;S.ps=S.ps||{};S.ps[k]=S.ps[k]||[0,0];S.q[k]=S.q[k]||{i:0,n:0,on:0}}
 setClass('barb');
-const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}};
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}try{if(onlineHooks.onSave)onlineHooks.onSave(DB.slots)}catch(e){}};
 const save=()=>{if(slot<0)return;DB.slots[slot]=S;persist()};
 _on(window,'pagehide',save);
 const cls=()=>CLASSES[S.cls],ranks=()=>S.sk[S.cls],points=()=>Math.max(0,S.lvl-ranks().reduce((a,b)=>a+b,0)-pRanks().reduce((a,b)=>a+b,0));
@@ -4662,7 +4996,7 @@ function loadZone(z,at){const m=useMap(buildMap(z)),Z0=ZONES[z];S.zone=z;if(!S.s
   const hp=Math.round((40*lv+5.2*lv*lv+20)*(heavy?1.22:1)*(raid?45:boss?9:1)*1.1*(Z0.island?1.1:1)),dmg=Math.round((6+lv*1.1+lv*lv*.04)*(heavy?1.12:1)*(raid?1.5:boss?1.5:1));
   mobs.push({k:model,boss,raid,lv,name:boss?Z0.boss[0]:def[0],dmg,xp:Math.round((8+lv*6)*(raid?40:boss?10:1)*.8),r:raid?34:boss?17:heavy?12:10,
    img:getMobImg(model,boss&&!raid,Z0.mt),hx:(x+.5)*T,hy:(y+.5)*T,x:(x+.5)*T,y:(y+.5)*T,hp,max:hp,dead:0,cd:0,flip:false,t:rnd()*9,stun:0,slow:0,dot:0,dotT:0,dotD:0})});
- const sp=at||{x:(m.spawn[0]+.5)*T,y:(m.spawn[1]+.5)*T};P.x=sp.x;P.y=sp.y;bossMusicHold=0;_miniT=-1;AUDIO.setTheme(zoneTheme(z))}
+ const sp=at||{x:(m.spawn[0]+.5)*T,y:(m.spawn[1]+.5)*T};P.x=sp.x;P.y=sp.y;bossMusicHold=0;_miniT=-1;AUDIO.setTheme(zoneTheme(z));if(onlineHooks.onZoneChange)onlineHooks.onZoneChange(z)}
 let fade=null;
 /* переход в другую локацию с затемнением */
 function goTo(z,how){if(fade)return;AUDIO.sfxTeleport();fade={t:0,done:0,go:()=>{const prev=S.zone;let at;
@@ -4806,8 +5140,8 @@ const previewEq=k=>{if(newGearLv===50&&S_PREVIEW[k]){const {set:_s,...eq}=S_PREV
 const hero=()=>S.name||cls().name;
 function enterGame(i){S=DB.slots[i];slot=i;setClass(S.cls);sel=null;P.buffs=[];P.chan=null;P.shield=0;P.target=null;P.hitQ=null;totems.length=0;slotEls.forEach(b=>b.left=0);
  loadZone(S.zone);P.hp=maxHp();P.mp=maxMp();refreshSlots();save();hideSelect();AUDIO.unlock();AUDIO.sfxUi();toast('Нажми на землю, чтобы идти. На врага, чтобы атаковать')}
-function showSelect(){slot=-1;selMode='list';delArm=-1;$('select').hidden=false;AUDIO.setTheme('menu');renderSelect()}
-function hideSelect(){$('select').hidden=true;dolls=[]}
+function showSelect(){slot=-1;selMode='list';delArm=-1;$('select').hidden=false;AUDIO.setTheme('menu');renderSelect();if(onlineHooks.onSelectToggle)onlineHooks.onSelectToggle(true)}
+function hideSelect(){$('select').hidden=true;dolls=[];if(onlineHooks.onSelectToggle)onlineHooks.onSelectToggle(false)}
 const SHORT_CLS={dancer:'Танцор'};
 function renderSelect(){const r=$('select'),prev=r.querySelector('.sel-scroll'),y=prev?prev.scrollTop:0;r.innerHTML='';dolls=[];const isNew=selMode==='new';r.classList.toggle('sel-compact',isNew);
  el('div',{className:'sel-bg'},r);
@@ -5040,6 +5374,7 @@ function openMenu(){const b=sheet('Меню'),C=cls();
  if((S.xpStone|0)||(S.xpBuff||0)>0){const x=el('button',{className:'tile tile-xpstone',onclick:xpStoneUse},g);x.innerHTML=`<img class="xp-stone-tile" src="${XP_STONE_IMG}" alt=""><b>Камень познания</b><small>${S.xpBuff>0?`Активен: ${fmtT(S.xpBuff)} · В сумке: ${S.xpStone|0}`:`Осталось: ${S.xpStone|0}`}</small>`}
  tile(AUDIO.cfg.on?'vol':'mute','Звук и музыка',AUDIO.cfg.on?`Муз. ${Math.round(AUDIO.cfg.music*100)}% · Эфф. ${Math.round(AUDIO.cfg.sfx*100)}%`:'Выключено',openAudio);
  tile('star','Свет и погода',LIGHT.on?'Включено':'Выключено',()=>{LIGHT.on=!LIGHT.on;try{localStorage.setItem('alder_fx',LIGHT.on?'1':'0')}catch(e){}shut();openMenu()});
+ tile('user','Аккаунт',onlineHooks.getAccountLabel?onlineHooks.getAccountLabel():'Онлайн и облако',()=>{shut();if(onlineHooks.onOpenAccount)onlineHooks.onOpenAccount()});
  tile('user','Выбор героя','',()=>{save();shut();showSelect()},'wide')}
 let shopRank=0;
 let shopMsg='';
@@ -5162,7 +5497,7 @@ function dialog(n){curNpc=n;
  if(n.role==='inn')return innkeeper(n);
  if(n.role==='ship')return captain(n);
  const b=sheet(n.name),say=t=>el('p',{textContent:t},b);
- if(n.role==='hero')say('Цепочка старосты ведёт от Ольхи до самого 49 уровня. С Ашгара падают осколки — по 1 за каждый бой, и любая вещь ранга S стоит 1 осколок.');
+ if(n.role==='hero')say('Цепочка старосты ведёт с Говорящего Острова до самого 49 уровня. С Ашгара падают осколки — по 1 за каждый бой, и любая вещь ранга S стоит 1 осколок.');
  else{const z=ZONES[S.zone];say(`Ты в «${z.name}».`);
   for(const e of z.exits)say(`${SIDEN[e.side][0].toUpperCase()+SIDEN[e.side].slice(1)}: ${ZONES[e.to].name} (${ZONES[e.to].town?'город':'ур. '+zlv(ZONES[e.to])}).`);
   if(z.id==='port')say('Корабль на остров отходит с пирса. Спроси капитана.');
@@ -5249,7 +5584,8 @@ function update(dt){
  if(P.hp<=0){AUDIO.sfxDeath();P.chan=null;Object.assign(P,{hp:maxHp(),mp:maxMp(),path:[],target:null,buffs:[],shield:0});loadZone(S.home);toast(`Ты очнулся в «${ZONES[S.home].name}»`);save();return}
  const ptx=P.x/T|0,pty=P.y/T|0,xe=CUR.exits.find(e=>ptx>=e.x&&ptx<e.x+e.w&&pty>=e.y&&pty<e.y+e.h);if(xe){P.path=[];P.target=null;goTo(xe.to,'exit')}
  for(const f of fx){f.life-=dt;if(f.t!==undefined){f.x+=f.vx*dt;f.y+=f.vy*dt;f.vy+=(f.kind==='heal'?18:f.kind==='crit'?54:38)*dt}}
- for(let i=fx.length-1;i>=0;i--)if(fx[i].life<=0)fx.splice(i,1)}
+ for(let i=fx.length-1;i>=0;i--)if(fx[i].life<=0)fx.splice(i,1);
+ for(const rp of remotePlayers){const dx=rp.x-rp.rx,dy=rp.y-rp.ry,d=Math.hypot(dx,dy);if(d>96){rp.rx=rp.x;rp.ry=rp.y;rp.moving=false}else if(d>1.2){const k=Math.min(1,dt*7.5);rp.rx+=dx*k;rp.ry+=dy*k;rp.moving=true;rp.anim=(rp.anim||0)+dt*14}else{rp.rx=rp.x;rp.ry=rp.y;rp.moving=false}}}
 
 function label(t,x,y,c){ctx.font='7px Pangolin, system-ui';ctx.textAlign='center';ctx.lineWidth=2.2;ctx.lineJoin='round';ctx.strokeStyle='rgba(20,18,28,.54)';ctx.strokeText(t,x,y);ctx.fillStyle=c;ctx.fillText(t,x,y)}
 function sprite(img,x,y,flip,sx=1){const k=img.k||1,w=img.width/2/k,h=img.height/2/k;ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='medium';if(flip||sx!==1){ctx.save();ctx.translate(x+w/2,y);ctx.scale(flip?-sx:sx,1);ctx.drawImage(img,-w/2,0,w,h);ctx.restore()}else ctx.drawImage(img,x,y,w,h)}
@@ -5360,7 +5696,7 @@ function draw(t){
  ctx.restore();
  drawGlints(t);
  for(const f of fx)if(f.mark){ctx.lineWidth=1;oval(f.x,f.y+3,f.life*14,f.life*6,'#ffe58a')}
- const list=[];for(const o of objs){const ok=o.img.k||1,iw=o.img.width/2/ok,ih=o.img.height/2/ok;if(o.x>cam.x+W+4||o.x+iw<cam.x-4||o.y>cam.y+H+4||o.y+ih<cam.y-4)continue;if(ih>=20)list.push({y:o.by-.5,d:()=>castShadow(o.x+iw/2,o.by,iw,ih)});list.push({y:o.by,d:()=>ctx.drawImage(o.img,o.x,o.y,iw,ih)})}
+ const list=[];for(const o of objs){const ok=o.img.k||1,iw=o.img.width/2/ok,ih=o.img.height/2/ok;if(o.x>cam.x+W+4||o.x+iw<cam.x-4||o.y>cam.y+H+4||o.y+ih<cam.y-4)continue;if(ih>=20)list.push({y:o.by-.5,d:()=>castShadow(o.x+iw/2,o.by,iw,ih)});list.push({y:o.by,d:()=>{ctx.drawImage(o.img,o.x,o.y,iw,ih);if(o.smoke){const sx=o.x+o.smoke[0],sy=o.y+o.smoke[1];for(let i=0;i<3;i++){const q=(t*.35+i*.33)%1,r=3.5+q*5.5;ctx.globalAlpha=(1-q)*.32;ctx.drawImage(FOG_DUST,sx+Math.sin(t*.9+i*2)*3*q-r,sy-q*22-r,r*2,r*2)}ctx.globalAlpha=1}}})}
  for(const o of totems)list.push({y:o.y-1,d:()=>drawTotemBody(o,t,false)});
  for(const n of NPCS)list.push({y:n.y,d:()=>{actor(n.look,n.x,n.y,'d',F_IDLE+((t*2+n.x)|0)%4,false,t);label(n.name,n.x,n.y-36,n.role==='hero'?RANKS[4].c:'#ffd45a');
    const q=S.q[S.cls],Qq=QUESTS[q.i];if(n.role==='quest'&&Qq&&S.lvl>=Qq.lvl&&(!q.on||q.n>=Qq.n)){const b=Math.sin(t*4);ctx.globalAlpha=.48;ctx.drawImage(FOG_QST,n.x-9,n.y-58+b,18,18);ctx.globalAlpha=1;ctx.fillStyle='rgba(255,248,220,.96)';ctx.beginPath();ctx.roundRect(n.x-4.2,n.y-55+b,8.4,11.5,3);ctx.fill();ctx.strokeStyle='#c99324';ctx.lineWidth=.8;ctx.stroke();label('!',n.x,n.y-46+b,'#d48a10')}}});
@@ -5389,6 +5725,9 @@ function draw(t){
    const hnm=hero();label(hnm,P.x,P.y-38,'#9fe870');
    if(S.side){ctx.font='7px Pangolin, system-ui';const hw=ctx.measureText(hnm).width;drawSidePet(ctx,S.side,P.x+hw/2+6.5,P.y-40+Math.sin(t*4.5)*1.2,t,1)}
    if(qt)questArrow(qt,t)}});
+ for(const rp of remotePlayers)if(rp.zone===S.zone)list.push({y:rp.ry,d:()=>{const f=rp.moving?F_WALK+(rp.anim|0)%8:F_IDLE+((t*2+rp.x)|0)%4;actor(rp.look,rp.rx,rp.ry,rp.dir,f,rp.flip,t,rp.up||0,1);
+   const rnm=`${rp.name} · ${rp.lvl}`;label(rnm,rp.rx,rp.ry-38,'#7de6ff');
+   if(rp.side){ctx.font='7px Pangolin, system-ui';const rw=ctx.measureText(rnm).width;drawSidePet(ctx,rp.side,rp.rx+rw/2+6.5,rp.ry-40+Math.sin(t*4.5+rp.rx)*1.2,t,1)}}});
  drawVfx(false,t);list.sort((a,b)=>a.y-b.y).forEach(o=>o.d());drawVfx(true,t);
  for(const f of fx){if(f.ring){ctx.lineWidth=2;ctx.globalAlpha=Math.min(1,f.life*3);const p=1-f.life/.45;oval(f.x,f.y,f.r*(.25+p*.75),f.r*(.25+p*.75)*.65,f.c);ctx.globalAlpha=1}
   else if(f.bolt){const p=1-f.life/.2,x=f.x+(f.tx-f.x)*p,y=f.y+(f.ty-f.y)*p;
@@ -5404,6 +5743,7 @@ function drawMini(){const m=CUR,Wd=MC.width,s=Math.min((Wd-4)/m.w,(Wd-4)/m.h),ox
  const dot=(x,y,c,r)=>{mg.fillStyle=c;mg.fillRect(ox+x/T*s-r/2,oy+y/T*s-r/2,r,r)};
  for(const e of m.exits){mg.fillStyle='#ffe58a';mg.fillRect(ox+e.x*s,oy+e.y*s,Math.max(2,e.w*s),Math.max(2,e.h*s))}
  for(const n of NPCS)dot(n.x,n.y,n.role==='quest'?'#ffd23c':'#6ac0ff',3);for(const w of mobs)if(!w.dead)dot(w.x,w.y,w.boss?'#c040ff':'#ff4a3a',w.boss?4:3);
+  for(const rp of remotePlayers)if(rp.zone===S.zone)dot(rp.rx,rp.ry,'#52dcff',3.5);
   dot(P.x,P.y,'#fff',5);dot(P.x,P.y,'#3cff5a',3);mg.font='700 9px "PT Sans", system-ui, sans-serif';const nm=ZONES[S.zone].name;mg.textAlign='left';mg.fillStyle='rgba(10,8,6,.68)';mg.fillRect(0,0,Wd,12);mg.fillStyle='#ece4d3';mg.fillText(nm,3,9)}
 
 let buffKey='';
@@ -5460,5 +5800,62 @@ if(opts&&opts.startAtLogin){AUDIO.setTheme('menu');$('select').hidden=true}else 
     setSfxVol: (v) => AUDIO.setSfxVol(v),
     getAudioCfg: () => AUDIO.cfg,
     enterSelect: () => { AUDIO.unlock(); AUDIO.sfxUi(); showSelect(); },
+    getSlotsSnapshot: () => DB.slots.map(s => (s ? JSON.parse(JSON.stringify(s)) : null)),
+    applyCloudSlots: (incomingSlots) => {
+      if (!Array.isArray(incomingSlots)) return;
+      DB.slots = [0, 1, 2].map(i => norm(incomingSlots[i]));
+      try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) {}
+      if (!$('select').hidden && selMode === 'list') renderSelect();
+    },
+    setOnlineHooks: (hooks) => { onlineHooks = hooks || {}; },
+    getPlayerState: () => ({
+      active: slot >= 0 && $('select').hidden && !_stopped,
+      zone: S.zone,
+      x: P.x,
+      y: P.y,
+      dir: P.dir || 'd',
+      flip: !!P.flip,
+      moving: P.anim > 0,
+      name: hero(),
+      cls: S.cls,
+      lvl: S.lvl,
+      skin: S.skin | 0,
+      hair: S.hair | 0,
+      style: S.style | 0,
+      up: S.eq && S.eq.weapon ? upOf(S.eq.weapon) : 0,
+      side: S.side || '',
+      eq: S.eq ? Object.fromEntries(Object.entries(S.eq).filter(([, v]) => typeof v === 'string')) : {},
+    }),
+    setRemotePlayers: (players) => {
+      const prev = new Map(remotePlayers.map(p => [p.uid, p]));
+      remotePlayers.length = 0;
+      if (!Array.isArray(players)) return;
+      for (const p of players) {
+        if (!p || !p.uid || !CLASSES[p.cls]) continue;
+        const old = prev.get(p.uid);
+        const C = CLASSES[p.cls];
+        const eq = (p.eq && typeof p.eq === 'object' && Object.keys(p.eq).length) ? p.eq : starter(p.cls);
+        remotePlayers.push({
+          uid: p.uid,
+          name: p.name || C.name,
+          cls: p.cls,
+          lvl: p.lvl || 1,
+          zone: p.zone | 0,
+          x: p.x || 0,
+          y: p.y || 0,
+          rx: old && old.zone === (p.zone | 0) ? old.rx : (p.x || 0),
+          ry: old && old.zone === (p.zone | 0) ? old.ry : (p.y || 0),
+          dir: p.dir || 'd',
+          flip: !!p.flip,
+          moving: false,
+          anim: old ? (old.anim || 0) : 0,
+          up: p.up | 0,
+          side: p.side || '',
+          look: { skin: p.skin | 0, hair: p.hair | 0, style: p.style | 0, eq, dual: C.dual, two: C.two, cls: p.cls },
+        });
+      }
+    },
+    getZoneName: (z) => (ZONES[z] ? ZONES[z].name : ''),
+    showToast: (text, color) => toast(text, color),
   };
 }

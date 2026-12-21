@@ -39,6 +39,8 @@ function saveAcc(acc: LocalAccounts) {
 
 interface LoginScreenProps {
   onEnter: (loginId: string) => void;
+  onGoogleLogin: () => Promise<void>;
+  googleBusy: boolean;
   audioOn: boolean;
   musicVol: number;
   sfxVol: number;
@@ -52,6 +54,8 @@ type ModalMode = null | 'register' | 'lost' | 'options' | 'credits';
 
 export function LoginScreen({
   onEnter,
+  onGoogleLogin,
+  googleBusy,
   audioOn,
   musicVol,
   sfxVol,
@@ -433,6 +437,30 @@ export function LoginScreen({
               Выход
             </button>
           </div>
+          <div className="l2-sep"><span>онлайн</span></div>
+          <button
+            type="button"
+            className="l2-google-btn"
+            disabled={googleBusy}
+            onClick={async () => {
+              onUnlockAudio();
+              setStatus('');
+              try {
+                await onGoogleLogin();
+                setStatusKind('ok');
+                setStatus('Подключение к миру…');
+                finishLogin('google');
+              } catch {
+                setStatusKind('err');
+                setStatus('Не удалось войти через Google. Попробуйте ещё раз.');
+              }
+            }}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.2-1.5 3.6-5.5 3.6-3.3 0-6-2.7-6-6.1s2.7-6.1 6-6.1c1.9 0 3.2.8 3.9 1.5l2.7-2.6C16.9 2.8 14.7 1.8 12 1.8 6.4 1.8 1.8 6.3 1.8 12S6.4 22.2 12 22.2c6.9 0 9.6-4.8 9.6-7.3 0-.5-.1-.9-.1-1.3H12z" />
+            </svg>
+            <span>{googleBusy ? 'Вход…' : 'Войти через Google'}</span>
+          </button>
         </form>
       ) : modal === 'register' ? (
         <form className="l2-box l2-box-wide" onSubmit={handleRegister} autoComplete="off">

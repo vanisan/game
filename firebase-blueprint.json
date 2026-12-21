@@ -1,0 +1,169 @@
+{
+  "entities": {
+    "UserSave": {
+      "title": "UserSave",
+      "description": "Приватное облачное сохранение аккаунта игрока (3 слота героев без PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID владельца сохранения."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Отображаемое имя игрока."
+        },
+        "slots": {
+          "type": "array",
+          "description": "Ровно 3 слота персонажей (объект героя или null)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Серверное время последнего обновления."
+        }
+      },
+      "required": ["ownerId", "displayName", "slots", "updatedAt"]
+    },
+    "PlayerPresence": {
+      "title": "PlayerPresence",
+      "description": "Публичное присутствие онлайн-игрока в текущей локации для синхронизации координат и внешнего вида.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID игрока."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "Имя активного героя."
+        },
+        "cls": {
+          "type": "string",
+          "enum": ["barb", "pala", "dancer", "rogue", "archer", "mage", "shaman", "priest"],
+          "description": "Класс героя."
+        },
+        "lvl": {
+          "type": "integer",
+          "description": "Уровень героя (1..60)."
+        },
+        "zone": {
+          "type": "integer",
+          "description": "Индекс текущей локации (0..30)."
+        },
+        "x": {
+          "type": "number",
+          "description": "Позиция X в пикселях мира."
+        },
+        "y": {
+          "type": "number",
+          "description": "Позиция Y в пикселях мира."
+        },
+        "dir": {
+          "type": "string",
+          "enum": ["u", "d", "s"],
+          "description": "Направление взгляда спрайта."
+        },
+        "flip": {
+          "type": "boolean",
+          "description": "Отражение спрайта по горизонтали."
+        },
+        "skin": {
+          "type": "integer",
+          "description": "Индекс оттенка кожи."
+        },
+        "hair": {
+          "type": "integer",
+          "description": "Индекс цвета волос."
+        },
+        "style": {
+          "type": "integer",
+          "description": "Индекс причёски."
+        },
+        "up": {
+          "type": "integer",
+          "description": "Уровень заточки оружия (0..15)."
+        },
+        "side": {
+          "type": "string",
+          "enum": ["hell", "heaven", ""],
+          "description": "Выбранная фракция или пустая строка."
+        },
+        "eq": {
+          "type": "object",
+          "description": "Видимая экипировка героя для отрисовки."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Серверное время последнего обновления позиции."
+        }
+      },
+      "required": ["uid", "name", "cls", "lvl", "zone", "x", "y", "dir", "flip", "skin", "hair", "style", "up", "side", "eq", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Сообщение в общем или локальном игровом чате.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID отправителя."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "Имя героя отправителя."
+        },
+        "cls": {
+          "type": "string",
+          "enum": ["barb", "pala", "dancer", "rogue", "archer", "mage", "shaman", "priest"],
+          "description": "Класс героя отправителя."
+        },
+        "lvl": {
+          "type": "integer",
+          "description": "Уровень героя отправителя."
+        },
+        "zone": {
+          "type": "integer",
+          "description": "Индекс локации, из которой отправлено сообщение."
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["world", "zone"],
+          "description": "Канал чата: общий мир или текущая локация."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Текст сообщения."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Серверное время отправки сообщения."
+        }
+      },
+      "required": ["uid", "name", "cls", "lvl", "zone", "channel", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserSave" },
+      "description": "Приватное облачное сохранение аккаунта пользователя (3 слота героев)."
+    },
+    "/presence/{uid}": {
+      "schema": { "$ref": "#/entities/PlayerPresence" },
+      "description": "Живое присутствие онлайн-игроков по локациям."
+    },
+    "/chat/{msgId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Сообщения общего и локального игрового чата."
+    }
+  }
+}

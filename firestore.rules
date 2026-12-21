@@ -1,0 +1,156 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===== Global Hardened Helpers =====
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidClass(cls) {
+      return cls in ['barb', 'pala', 'dancer', 'rogue', 'archer', 'mage', 'shaman', 'priest'];
+    }
+
+    function isValidSlot(s) {
+      return s == null || (s is map && s.keys().size() <= 50);
+    }
+
+    function isValidEqMap(eq) {
+      return eq is map
+        && eq.keys().hasOnly(['armor', 'legs', 'boots', 'weapon', 'helm', 'cape', 'hands', 'shield'])
+        && (!('armor' in eq) || (eq.armor is string && eq.armor.size() <= 40))
+        && (!('legs' in eq) || (eq.legs is string && eq.legs.size() <= 40))
+        && (!('boots' in eq) || (eq.boots is string && eq.boots.size() <= 40))
+        && (!('weapon' in eq) || (eq.weapon is string && eq.weapon.size() <= 40))
+        && (!('helm' in eq) || (eq.helm is string && eq.helm.size() <= 40))
+        && (!('cape' in eq) || (eq.cape is string && eq.cape.size() <= 40))
+        && (!('hands' in eq) || (eq.hands is string && eq.hands.size() <= 40))
+        && (!('shield' in eq) || (eq.shield is string && eq.shield.size() <= 40));
+    }
+
+    // ===== Validation Blueprints (Anti-Update-Gap) =====
+    function isValidUserSave(data) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'slots', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'slots', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.displayName is string && data.displayName.size() <= 60
+        && data.slots is list && data.slots.size() == 3
+        && isValidSlot(data.slots[0])
+        && isValidSlot(data.slots[1])
+        && isValidSlot(data.slots[2])
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPresence(data) {
+      return data.keys().hasAll(['uid', 'name', 'cls', 'lvl', 'zone', 'x', 'y', 'dir', 'flip', 'skin', 'hair', 'style', 'up', 'side', 'eq', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'cls', 'lvl', 'zone', 'x', 'y', 'dir', 'flip', 'skin', 'hair', 'style', 'up', 'side', 'eq', 'updatedAt'])
+        && data.uid is string && data.uid == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 20
+        && data.cls is string && data.cls.size() <= 16 && isValidClass(data.cls)
+        && data.lvl is number && data.lvl >= 1 && data.lvl <= 60
+        && data.zone is number && data.zone >= 0 && data.zone <= 30
+        && data.x is number && data.x >= 0 && data.x <= 4000
+        && data.y is number && data.y >= 0 && data.y <= 4000
+        && data.dir is string && data.dir.size() == 1 && data.dir in ['u', 'd', 's']
+        && data.flip is bool
+        && data.skin is number && data.skin >= 0 && data.skin <= 10
+        && data.hair is number && data.hair >= 0 && data.hair <= 16
+        && data.style is number && data.style >= 0 && data.style <= 10
+        && data.up is number && data.up >= 0 && data.up <= 15
+        && data.side is string && data.side.size() <= 10 && data.side in ['', 'hell', 'heaven']
+        && isValidEqMap(data.eq)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMsg(data) {
+      return data.keys().hasAll(['uid', 'name', 'cls', 'lvl', 'zone', 'channel', 'text', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'name', 'cls', 'lvl', 'zone', 'channel', 'text', 'createdAt'])
+        && data.uid is string && data.uid == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 20
+        && data.cls is string && data.cls.size() <= 16 && isValidClass(data.cls)
+        && data.lvl is number && data.lvl >= 1 && data.lvl <= 60
+        && data.zone is number && data.zone >= 0 && data.zone <= 30
+        && data.channel is string && data.channel.size() <= 10 && data.channel in ['world', 'zone']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    // ===== /users/{uid} — Private Cloud Saves (owner-only, no list) =====
+    match /users/{uid} {
+      allow get: if isVerified() && isValidId(uid) && request.auth.uid == uid;
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(uid)
+        && request.auth.uid == uid
+        && isValidUserSave(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(uid)
+        && isValidUserSave(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'slots', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ===== /presence/{uid} — Live Player Presence in Zone =====
+    match /presence/{uid} {
+      allow get: if isVerified() && isValidId(uid);
+      allow list: if isVerified()
+        && request.query.limit != null
+        && request.query.limit <= 30
+        && resource.data.zone >= 0
+        && resource.data.zone <= 30;
+      allow create: if isVerified()
+        && isValidId(uid)
+        && request.auth.uid == uid
+        && isValidPresence(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(uid)
+        && isValidPresence(incoming())
+        && existing().uid == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'cls', 'lvl', 'zone', 'x', 'y', 'dir', 'flip', 'skin', 'hair', 'style', 'up', 'side', 'eq', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(uid) && existing().uid == request.auth.uid;
+    }
+
+    // ===== /chat/{msgId} — Append-only World & Zone Chat =====
+    match /chat/{msgId} {
+      allow get: if isVerified() && isValidId(msgId);
+      allow list: if isVerified()
+        && request.query.limit != null
+        && request.query.limit <= 40
+        && resource.data.createdAt > timestamp.date(2025, 1, 1);
+      allow create: if isVerified()
+        && isValidId(msgId)
+        && isValidChatMsg(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(msgId) && existing().uid == request.auth.uid;
+    }
+  }
+}

@@ -2479,8 +2479,359 @@ h3 {
   }
 }
 
+/* ===== Онлайн: вход Google, чат и окно аккаунта ===== */
+.l2-sep {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 8px;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(215, 200, 174, 0.72);
+}
+.l2-sep::before,
+.l2-sep::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(196, 168, 114, 0.45), transparent);
+}
+.l2-google-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 7px 12px;
+  background: linear-gradient(180deg, #2d261e 0%, #17130e 100%);
+  border: 1px solid #8f7b58;
+  color: #f3e8d2;
+  font: 700 12px var(--font);
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 236, 194, 0.22);
+  transition: filter 0.15s ease, border-color 0.15s ease;
+}
+.l2-google-btn:hover:not(:disabled) {
+  filter: brightness(1.12);
+  border-color: #d6b672;
+}
+.l2-google-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.l2-google-btn svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
 
+.ochat-dock {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  z-index: 25;
+}
+.ochat-fab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  background: linear-gradient(180deg, rgba(40, 33, 25, 0.9), rgba(16, 13, 10, 0.92));
+  border: 1px solid #6b5b44;
+  color: #efe6d4;
+  font: 700 11px var(--font);
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 232, 186, 0.18);
+}
+.ochat-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #6c6257;
+  flex: none;
+}
+.ochat-dot.on {
+  background: #4ee27e;
+  box-shadow: 0 0 6px rgba(78, 226, 126, 0.8);
+}
+.ochat-cnt {
+  font-style: normal;
+  color: #7de6ff;
+  font-size: 10px;
+}
+.ochat-badge {
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #d9463c;
+  color: #fff;
+  font-size: 9px;
+  line-height: 15px;
+  text-align: center;
+}
 
+.ochat-panel {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  width: min(300px, calc(100% - 12px));
+  height: 196px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: rgba(16, 13, 10, 0.9);
+  border: 1px solid #75634a;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 232, 186, 0.16);
+}
+.ochat-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  background: linear-gradient(180deg, #352c22, #1b1611);
+  border-bottom: 1px solid #4d4030;
+}
+.ochat-tabs {
+  display: flex;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+.ochat-tabs button {
+  padding: 2px 6px;
+  font: 700 10px var(--font);
+  background: #14110d;
+  border: 1px solid #4a3f31;
+  color: #b7aa94;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 112px;
+}
+.ochat-tabs button.on {
+  background: #3d3122;
+  border-color: #c9a761;
+  color: #f7e3a4;
+}
+.ochat-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: #9eddf0;
+  white-space: nowrap;
+}
+.ochat-x {
+  background: transparent;
+  border: none;
+  color: #d8ccb8;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 3px;
+}
+.ochat-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  line-height: 1.28;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.ochat-msg {
+  color: #efe6d4;
+  word-break: break-word;
+}
+.ochat-msg.mine {
+  background: rgba(223, 192, 108, 0.08);
+  padding: 1px 4px;
+}
+.ochat-msg b small {
+  margin-left: 3px;
+  font-weight: 400;
+  font-size: 9.5px;
+  color: #a89c88;
+}
+.ochat-ztag {
+  color: #87c4d8;
+  font-size: 10px;
+  margin-right: 4px;
+}
+.ochat-empty {
+  color: #9a8e7c;
+  font-size: 11px;
+  text-align: center;
+  margin: auto 0;
+}
+.ochat-err {
+  padding: 2px 6px;
+  font-size: 10px;
+  color: #ff8e84;
+  background: rgba(120, 20, 16, 0.35);
+}
+.ochat-form {
+  display: flex;
+  border-top: 1px solid #4d4030;
+  background: #0d0b08;
+}
+.ochat-form input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: #f3e8d2;
+  font: 12px var(--font);
+  padding: 6px 8px;
+  outline: none;
+}
+.ochat-form button {
+  padding: 0 12px;
+  border: none;
+  border-left: 1px solid #4d4030;
+  background: #2f261b;
+  color: #f2d98f;
+  font: 700 15px var(--font);
+  cursor: pointer;
+}
+.ochat-form button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ochat-offline {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px;
+  text-align: center;
+  font-size: 11.5px;
+  color: #cbc0ad;
+}
+.ochat-gbtn {
+  padding: 6px 14px;
+  background: linear-gradient(180deg, #52402b, #2b2116);
+  border: 1px solid #c9a761;
+  color: #f7e3a4;
+  font: 700 11.5px var(--font);
+  cursor: pointer;
+}
 
-
-
+.oacc-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 90;
+  background: rgba(0, 0, 0, 0.68);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.oacc-win {
+  width: 100%;
+  max-width: 340px;
+  background: #17130f;
+  border: 1px solid #7c694f;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 232, 186, 0.22);
+}
+.oacc-win header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: linear-gradient(180deg, #3f3428, #211b15);
+  border-bottom: 1px solid #594a37;
+  color: #f3e2b0;
+  font: 700 13px var(--font);
+}
+.oacc-win header button {
+  background: transparent;
+  border: none;
+  color: #d8ccb8;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.oacc-body {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.oacc-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.oacc-row div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.oacc-row b {
+  color: #f3e8d2;
+  font-size: 13.5px;
+}
+.oacc-row small {
+  color: #a89c88;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.oacc-ava {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid #b9995a;
+  flex: none;
+}
+.oacc-st {
+  font-style: normal;
+  font-size: 10.5px;
+  color: #9eddf0;
+}
+.oacc-st.ok {
+  color: #6ee896;
+}
+.oacc-st.err {
+  color: #ff8e84;
+}
+.oacc-note {
+  margin: 0;
+  font-size: 12px;
+  color: #cbc0ad;
+  line-height: 1.4;
+}
+.oacc-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.oacc-actions.single {
+  grid-template-columns: 1fr;
+}
+.oacc-actions button {
+  padding: 8px 10px;
+  background: linear-gradient(180deg, #2d251d, #19140f);
+  border: 1px solid #6b5b44;
+  color: #efe6d4;
+  font: 700 12px var(--font);
+  cursor: pointer;
+}
+.oacc-actions button.pri {
+  background: linear-gradient(180deg, #5d4930, #302416);
+  border-color: #d4b26a;
+  color: #f9e6ad;
+}
