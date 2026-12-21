@@ -24,10 +24,6 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
     function isValidClass(cls) {
       return cls in ['barb', 'pala', 'dancer', 'rogue', 'archer', 'mage', 'shaman', 'priest'];
     }
@@ -98,14 +94,14 @@ service cloud.firestore {
 
     // ===== /users/{uid} — Private Cloud Saves (owner-only, no list) =====
     match /users/{uid} {
-      allow get: if isVerified() && isValidId(uid) && request.auth.uid == uid;
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
       allow list: if false;
-      allow create: if isVerified()
+      allow create: if isSignedIn()
         && isValidId(uid)
         && request.auth.uid == uid
         && isValidUserSave(incoming())
         && incoming().updatedAt == request.time;
-      allow update: if isVerified()
+      allow update: if isSignedIn()
         && isValidId(uid)
         && isValidUserSave(incoming())
         && existing().ownerId == request.auth.uid
@@ -117,40 +113,40 @@ service cloud.firestore {
 
     // ===== /presence/{uid} — Live Player Presence in Zone =====
     match /presence/{uid} {
-      allow get: if isVerified() && isValidId(uid);
-      allow list: if isVerified()
+      allow get: if isSignedIn() && isValidId(uid);
+      allow list: if isSignedIn()
         && request.query.limit != null
         && request.query.limit <= 30
         && resource.data.zone >= 0
         && resource.data.zone <= 30;
-      allow create: if isVerified()
+      allow create: if isSignedIn()
         && isValidId(uid)
         && request.auth.uid == uid
         && isValidPresence(incoming())
         && incoming().updatedAt == request.time;
-      allow update: if isVerified()
+      allow update: if isSignedIn()
         && isValidId(uid)
         && isValidPresence(incoming())
         && existing().uid == request.auth.uid
         && incoming().uid == existing().uid
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'cls', 'lvl', 'zone', 'x', 'y', 'dir', 'flip', 'skin', 'hair', 'style', 'up', 'side', 'eq', 'updatedAt']);
-      allow delete: if isVerified() && isValidId(uid) && existing().uid == request.auth.uid;
+      allow delete: if isSignedIn() && isValidId(uid) && existing().uid == request.auth.uid;
     }
 
     // ===== /chat/{msgId} — Append-only World & Zone Chat =====
     match /chat/{msgId} {
-      allow get: if isVerified() && isValidId(msgId);
-      allow list: if isVerified()
+      allow get: if isSignedIn() && isValidId(msgId);
+      allow list: if isSignedIn()
         && request.query.limit != null
         && request.query.limit <= 40
         && resource.data.createdAt > timestamp.date(2025, 1, 1);
-      allow create: if isVerified()
+      allow create: if isSignedIn()
         && isValidId(msgId)
         && isValidChatMsg(incoming())
         && incoming().createdAt == request.time;
       allow update: if false;
-      allow delete: if isVerified() && isValidId(msgId) && existing().uid == request.auth.uid;
+      allow delete: if isSignedIn() && isValidId(msgId) && existing().uid == request.auth.uid;
     }
   }
 }

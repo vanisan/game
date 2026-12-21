@@ -5,8 +5,8 @@ import { ChatPanel } from './components/ChatPanel';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import {
   auth,
+  LOGIN_EMAIL_DOMAIN,
   onAuthStateChanged,
-  signInWithGoogle,
   signOutUser,
   type User,
 } from './lib/firebase';
@@ -22,16 +22,24 @@ import {
   type RemotePlayer,
 } from './lib/onlineService';
 
+function displayLogin(u: User | null): string {
+  if (!u) return '';
+  if (u.displayName) return u.displayName;
+  const email = u.email || '';
+  if (email.endsWith(`@${LOGIN_EMAIL_DOMAIN}`)) {
+    return email.slice(0, -LOGIN_EMAIL_DOMAIN.length - 1);
+  }
+  return email || 'Игрок';
+}
+
 export default function App() {
   const apiRef = useRef<GameApi | null>(null);
-  const [loggedIn, setLoggedIn] = useState(false);
   const [audioOn, setAudioOn] = useState(true);
   const [musicVol, setMusicVol] = useState(0.42);
   const [sfxVol, setSfxVol] = useState(0.68);
 
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
-  const [googleBusy, setGoogleBusy] = useState(false);
   const [cloudState, setCloudState] = useState<'idle' | 'syncing' | 'ok' | 'err'>('idle');
   const [accountOpen, setAccountOpen] = useState(false);
 
@@ -44,6 +52,7 @@ export default function App() {
   const lastSentSigRef = useRef('');
   const lastSentAtRef = useRef(0);
   const cloudReadyRef = useRef(false);
+  const enteredRef = useRef(false);
   const userRef = useRef<User | null>(null);
   userRef.current = user;
 
@@ -58,7 +67,7 @@ export default function App() {
     }
     setCloudState('syncing');
     try {
-      await saveCloudSlots(target.uid, target.displayName || 'Игрок', api.getSlotsSnapshot());
+      await saveCloudSlots(target.uid, displayLogin(target), api.getSlotsSnapshot());
       setCloudState('ok');
     } catch {
       setCloudState('err');
@@ -76,7 +85,7 @@ export default function App() {
       setCloudState('syncing');
       saveTimerRef.current = window.setTimeout(() => {
         saveTimerRef.current = null;
-        void saveCloudSlots(target.uid, target.displayName || 'Игрок', slots)
+        void saveCloudSlots(target.uid, displayLogin(target), slots)
           .then(() => setCloudState('ok'))
           .catch(() => setCloudState('err'));
       }, 3500);
@@ -99,7 +108,7 @@ export default function App() {
         }
       },
       onOpenAccount: () => setAccountOpen(true),
-      getAccountLabel: () => (userRef.current ? 'Онлайн · Google' : 'Офлайн · войти'),
+      getAccountLabel: () => (userRef.current ? displayLogin(userRef.current) : 'Онлайн'),
     });
     if (api?.getAudioCfg) {
       const cfg = api.getAudioCfg();
@@ -119,14 +128,16 @@ export default function App() {
     };
   }, [scheduleCloudSave]);
 
-  // Listen to Firebase Auth state
+  // Listen to Firebase Auth state (online-only gate)
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
       setUser(u);
       setAuthReady(true);
       if (!u) {
         cloudReadyRef.current = false;
+        enteredRef.current = false;
         setCloudState('idle');
+        setAccountOpen(false);
         setRemotePlayers([]);
         setChatMsgs([]);
         apiRef.current?.setRemotePlayers([]);
@@ -135,7 +146,7 @@ export default function App() {
     return unsub;
   }, []);
 
-  // Load cloud saves on sign-in (merge local slots if cloud is empty so progress is never lost)
+  // Load cloud saves strictly from the signed-in account and enter character select
   useEffect(() => {
     if (!authReady || !user) return;
     let cancelled = false;
@@ -148,15 +159,16 @@ export default function App() {
         if (cancelled) return;
         const api = apiRef.current;
         if (api) {
-          if (cloud && cloud.some(Boolean)) {
+          if (cloud) {
             api.applyCloudSlots(cloud);
-            api.showToast('Облачное сохранение загружено', '#7de6ff');
           } else {
-            const local = api.getSlotsSnapshot();
-            if (local.some(Boolean)) {
-              await saveCloudSlots(user.uid, user.displayName || 'Игрок', local);
-              api.showToast('Герои сохранены в облако', '#7de6ff');
-            }
+            const emptySlots: (Record<string, unknown> | null)[] = [null, null, null];
+            api.applyCloudSlots(emptySlots);
+            await saveCloudSlots(user.uid, displayLogin(user), emptySlots);
+          }
+          if (!enteredRef.current) {
+            enteredRef.current = true;
+            api.enterSelect();
           }
         }
         cloudReadyRef.current = true;
@@ -260,16 +272,9 @@ export default function App() {
 
   const handleEnter = useCallback(() => {
     apiRef.current?.unlockAudio();
-    setLoggedIn(true);
-    apiRef.current?.enterSelect();
-  }, []);
-
-  const handleGoogleLogin = useCallback(async () => {
-    setGoogleBusy(true);
-    try {
-      await signInWithGoogle();
-    } finally {
-      setGoogleBusy(false);
+    if (cloudReadyRef.current && !enteredRef.current && userRef.current) {
+      enteredRef.current = true;
+      apiRef.current?.enterSelect();
     }
   }, []);
 
@@ -281,7 +286,7 @@ export default function App() {
     }
     await signOutUser();
     setAccountOpen(false);
-    apiRef.current?.showToast('Вы вышли из аккаунта Google');
+    setInSelect(true);
   }, [flushCloudSave]);
 
   const handleSendChat = useCallback(
@@ -291,7 +296,7 @@ export default function App() {
       const st = api.getPlayerState();
       await sendChatMessage({
         uid: user.uid,
-        name: st.name || user.displayName || 'Герой',
+        name: st.name || displayLogin(user),
         cls: st.cls || 'barb',
         lvl: st.lvl || 1,
         zone: st.zone || 0,
@@ -306,10 +311,13 @@ export default function App() {
     cloudState === 'syncing'
       ? 'Синхронизация…'
       : cloudState === 'ok'
-        ? 'Сохранено в облаке'
+        ? 'Сохранено на сервере'
         : cloudState === 'err'
-          ? 'Ошибка облака'
-          : 'Офлайн';
+          ? 'Ошибка сохранения'
+          : 'Подключение…';
+
+  const accountName = displayLogin(user);
+  const showRealEmail = !!user?.email && !user.email.endsWith(`@${LOGIN_EMAIL_DOMAIN}`);
 
   return (
     <ErrorBoundary>
@@ -361,15 +369,13 @@ export default function App() {
             <div id="quest" />
           </div>
           <div id="toast" aria-live="polite" />
-          {loggedIn && !inSelect && (
+          {user && !inSelect && (
             <ChatPanel
               messages={chatMsgs}
               currentZone={currentZone}
-              onlineCount={remotePlayers.length + (user ? 1 : 0)}
-              isOnline={!!user}
-              myUid={user?.uid || null}
+              onlineCount={remotePlayers.length + 1}
+              myUid={user.uid}
               onSend={handleSendChat}
-              onGoogleLogin={() => void handleGoogleLogin()}
               getZoneName={(z) => apiRef.current?.getZoneName(z) || 'Локация'}
             />
           )}
@@ -411,7 +417,7 @@ export default function App() {
             <div id="sfoot" hidden />
           </div>
         </div>
-        {accountOpen && (
+        {accountOpen && user && (
           <div
             className="oacc-backdrop"
             onClick={() => setAccountOpen(false)}
@@ -423,73 +429,42 @@ export default function App() {
               onClick={(e) => e.stopPropagation()}
             >
               <header>
-                <span>Аккаунт и онлайн</span>
+                <span>Аккаунт</span>
                 <button type="button" onClick={() => setAccountOpen(false)} aria-label="Закрыть">
                   ×
                 </button>
               </header>
               <div className="oacc-body">
-                {user ? (
-                  <>
-                    <div className="oacc-row">
-                      {user.photoURL && (
-                        <img
-                          src={user.photoURL}
-                          alt=""
-                          className="oacc-ava"
-                          referrerPolicy="no-referrer"
-                        />
-                      )}
-                      <div>
-                        <b>{user.displayName || 'Игрок'}</b>
-                        <small>{user.email || ''}</small>
-                        <em className={`oacc-st ${cloudState}`}>{cloudLabel}</em>
-                      </div>
-                    </div>
-                    <p className="oacc-note">
-                      В текущей локации онлайн: <b>{remotePlayers.length + 1}</b>. Прогресс
-                      автоматически сохраняется в облако.
-                    </p>
-                    <div className="oacc-actions">
-                      <button
-                        type="button"
-                        className="pri"
-                        onClick={() => void flushCloudSave()}
-                      >
-                        Сохранить сейчас
-                      </button>
-                      <button type="button" onClick={() => void handleSignOut()}>
-                        Выйти
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <p className="oacc-note">
-                      Сейчас вы играете локально. Войдите через Google, чтобы включить облачные
-                      сохранения, видеть других игроков на карте и общаться в чате.
-                    </p>
-                    <div className="oacc-actions single">
-                      <button
-                        type="button"
-                        className="pri"
-                        disabled={googleBusy}
-                        onClick={() => void handleGoogleLogin()}
-                      >
-                        {googleBusy ? 'Вход…' : 'Войти через Google'}
-                      </button>
-                    </div>
-                  </>
-                )}
+                <div className="oacc-row">
+                  <div>
+                    <b>{accountName}</b>
+                    {showRealEmail && <small>{user.email}</small>}
+                    <em className={`oacc-st ${cloudState}`}>{cloudLabel}</em>
+                  </div>
+                </div>
+                <p className="oacc-note">
+                  В текущей локации онлайн: <b>{remotePlayers.length + 1}</b>. Все герои и прогресс
+                  хранятся на сервере.
+                </p>
+                <div className="oacc-actions">
+                  <button
+                    type="button"
+                    className="pri"
+                    onClick={() => void flushCloudSave()}
+                  >
+                    Сохранить сейчас
+                  </button>
+                  <button type="button" onClick={() => void handleSignOut()}>
+                    Выйти
+                  </button>
+                </div>
               </div>
             </div>
           </div>
         )}
-        {!loggedIn && (
+        {(!authReady || !user) && (
           <LoginScreen
             onEnter={handleEnter}
-            onGoogleLogin={handleGoogleLogin}
-            googleBusy={googleBusy}
             audioOn={audioOn}
             musicVol={musicVol}
             sfxVol={sfxVol}

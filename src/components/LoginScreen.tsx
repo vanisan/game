@@ -1,46 +1,34 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import harborBg from '../assets/images/l2_harbor_login_1797789347398.jpg';
+import {
+  formatAuthError,
+  registerWithLogin,
+  resetPasswordForEmail,
+  signInWithLogin,
+  validateLoginId,
+} from '../lib/firebase';
 
-const ACC_KEY = 'alder_acc';
+const LAST_ID_KEY = 'alder_last_id';
 
-interface LocalAccounts {
-  lastId: string;
-  users: Record<string, string>;
-}
-
-function hashPwd(s: string): string {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0).toString(16);
-}
-
-function loadAcc(): LocalAccounts {
+function loadLastId(): string {
   try {
-    const raw = JSON.parse(localStorage.getItem(ACC_KEY) || '{}');
-    return {
-      lastId: typeof raw.lastId === 'string' ? raw.lastId : '',
-      users: raw.users && typeof raw.users === 'object' ? raw.users : {},
-    };
+    return localStorage.getItem(LAST_ID_KEY) || '';
   } catch {
-    return { lastId: '', users: {} };
+    return '';
   }
 }
 
-function saveAcc(acc: LocalAccounts) {
+function saveLastId(id: string) {
   try {
-    localStorage.setItem(ACC_KEY, JSON.stringify(acc));
+    if (id) localStorage.setItem(LAST_ID_KEY, id);
+    else localStorage.removeItem(LAST_ID_KEY);
   } catch {
     // ignore storage errors
   }
 }
 
 interface LoginScreenProps {
-  onEnter: (loginId: string) => void;
-  onGoogleLogin: () => Promise<void>;
-  googleBusy: boolean;
+  onEnter: () => void;
   audioOn: boolean;
   musicVol: number;
   sfxVol: number;
@@ -54,8 +42,6 @@ type ModalMode = null | 'register' | 'lost' | 'options' | 'credits';
 
 export function LoginScreen({
   onEnter,
-  onGoogleLogin,
-  googleBusy,
   audioOn,
   musicVol,
   sfxVol,
@@ -64,11 +50,13 @@ export function LoginScreen({
   onSfxVol,
   onUnlockAudio,
 }: LoginScreenProps) {
-  const [loginId, setLoginId] = useState(() => loadAcc().lastId);
+  const [loginId, setLoginId] = useState(loadLastId);
   const [password, setPassword] = useState('');
   const [regId, setRegId] = useState('');
   const [regPwd, setRegPwd] = useState('');
   const [regPwd2, setRegPwd2] = useState('');
+  const [resetEmail, setResetEmail] = useState('');
+  const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [statusKind, setStatusKind] = useState<'err' | 'ok' | 'info'>('info');
   const [modal, setModal] = useState<ModalMode>(null);
@@ -96,7 +84,7 @@ export function LoginScreen({
     window.addEventListener('resize', resize);
 
     const clouds = Array.from({ length: 7 }, (_, i) => ({
-      x: (i * 0.19) % 1.3 - 0.15,
+      x: ((i * 0.19) % 1.3) - 0.15,
       y: 0.08 + (i % 4) * 0.085,
       w: 0.22 + (i % 3) * 0.11,
       h: 0.045 + (i % 2) * 0.025,
@@ -121,7 +109,7 @@ export function LoginScreen({
     }));
 
     const birds = Array.from({ length: 5 }, (_, i) => ({
-      x: (i * 0.23) % 1.2 - 0.1,
+      x: ((i * 0.23) % 1.2) - 0.1,
       y: 0.16 + (i % 3) * 0.055,
       sp: 0.018 + (i % 3) * 0.007,
       sc: 0.7 + (i % 3) * 0.25,
@@ -138,7 +126,6 @@ export function LoginScreen({
 
       g.clearRect(0, 0, W, H);
 
-      // Мягкое дыхание солнечного света на правой дальней башне
       const sx = W * 0.885;
       const sy = H * 0.435;
       const sr = W * (0.14 + Math.sin(t * 1.4) * 0.02);
@@ -151,7 +138,6 @@ export function LoginScreen({
       g.arc(sx, sy, sr, 0, Math.PI * 2);
       g.fill();
 
-      // Плывущие полупрозрачные облака
       for (const c of clouds) {
         c.x += c.sp * dt;
         if (c.x > 1.25) c.x = -0.35;
@@ -168,7 +154,6 @@ export function LoginScreen({
         g.fill();
       }
 
-      // Лёгкие морские волны и солнечные блики в бухте
       for (const b of glints) {
         const pulse = 0.5 + 0.5 * Math.sin(t * b.sp + b.ph);
         if (pulse < 0.35) continue;
@@ -183,7 +168,6 @@ export function LoginScreen({
         }
       }
 
-      // Золотистая пыльца и морской бриз
       for (const m of motes) {
         m.x += Math.sin(t * 0.4 + m.ph) * 0.004 * dt;
         m.y -= m.sp * dt;
@@ -198,7 +182,6 @@ export function LoginScreen({
         g.fill();
       }
 
-      // Далёкие чайки над крепостью
       g.strokeStyle = 'rgba(24, 38, 62, 0.52)';
       g.lineWidth = 1.25;
       g.lineCap = 'round';
@@ -226,18 +209,20 @@ export function LoginScreen({
     };
   }, []);
 
-  const finishLogin = (id: string) => {
+  const finishLogin = () => {
     setLeaving(true);
-    setTimeout(() => onEnter(id), 260);
+    setTimeout(() => onEnter(), 240);
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     onUnlockAudio();
     const id = loginId.trim();
-    if (!id) {
+    const idErr = validateLoginId(id);
+    if (idErr) {
       setStatusKind('err');
-      setStatus('Введите логин (ID).');
+      setStatus(idErr);
       return;
     }
     if (!password) {
@@ -245,36 +230,37 @@ export function LoginScreen({
       setStatus('Введите пароль (PWD).');
       return;
     }
-    const acc = loadAcc();
-    const key = id.toLowerCase();
-    const hashed = hashPwd(password);
-    if (acc.users[key] && acc.users[key] !== hashed) {
+    setBusy(true);
+    setStatusKind('info');
+    setStatus('Подключение к серверу…');
+    try {
+      await signInWithLogin(id, password);
+      saveLastId(id);
+      setStatusKind('ok');
+      setStatus('Вход в Осиновую долину…');
+      finishLogin();
+    } catch (err) {
       setStatusKind('err');
-      setStatus('Неверный пароль для этого логина.');
-      return;
+      setStatus(formatAuthError(err));
+    } finally {
+      setBusy(false);
     }
-    if (!acc.users[key]) {
-      acc.users[key] = hashed;
-    }
-    acc.lastId = id;
-    saveAcc(acc);
-    setStatusKind('ok');
-    setStatus('Вход в Осиновую долину…');
-    finishLogin(id);
   };
 
-  const handleRegister = (e: FormEvent) => {
+  const handleRegister = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     onUnlockAudio();
     const id = regId.trim();
-    if (id.length < 3) {
+    const idErr = validateLoginId(id);
+    if (idErr) {
       setStatusKind('err');
-      setStatus('Логин должен быть не короче 3 символов.');
+      setStatus(idErr);
       return;
     }
-    if (regPwd.length < 3) {
+    if (regPwd.length < 6) {
       setStatusKind('err');
-      setStatus('Пароль должен быть не короче 3 символов.');
+      setStatus('Пароль должен быть не короче 6 символов.');
       return;
     }
     if (regPwd !== regPwd2) {
@@ -282,53 +268,56 @@ export function LoginScreen({
       setStatus('Пароли не совпадают.');
       return;
     }
-    const acc = loadAcc();
-    const key = id.toLowerCase();
-    if (acc.users[key]) {
+    setBusy(true);
+    setStatusKind('info');
+    setStatus('Создание онлайн-аккаунта…');
+    try {
+      await registerWithLogin(id, regPwd);
+      saveLastId(id);
+      setLoginId(id);
+      setPassword('');
+      setRegId('');
+      setRegPwd('');
+      setRegPwd2('');
+      setModal(null);
+      setStatusKind('ok');
+      setStatus('Аккаунт создан! Вход в мир…');
+      finishLogin();
+    } catch (err) {
       setStatusKind('err');
-      setStatus('Такой логин уже существует.');
-      return;
+      setStatus(formatAuthError(err));
+    } finally {
+      setBusy(false);
     }
-    acc.users[key] = hashPwd(regPwd);
-    acc.lastId = id;
-    saveAcc(acc);
-    setLoginId(id);
-    setPassword('');
-    setRegId('');
-    setRegPwd('');
-    setRegPwd2('');
-    setModal(null);
-    setStatusKind('ok');
-    setStatus(`Аккаунт «${id}» создан. Введите пароль для входа.`);
   };
 
   const handleResetLogin = () => {
-    const acc = loadAcc();
-    acc.lastId = '';
-    saveAcc(acc);
+    saveLastId('');
     setLoginId('');
     setPassword('');
     setStatusKind('info');
     setStatus('Сохранённый логин очищен.');
   };
 
-  const handleResetPassword = () => {
-    const id = loginId.trim();
-    const acc = loadAcc();
-    if (id && acc.users[id.toLowerCase()]) {
-      delete acc.users[id.toLowerCase()];
-      saveAcc(acc);
-      setPassword('');
-      setModal(null);
+  const handleResetPassword = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    const mail = resetEmail.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) {
+      setStatusKind('err');
+      setStatus('Укажите настоящий email, привязанный к аккаунту.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await resetPasswordForEmail(mail);
       setStatusKind('ok');
-      setStatus(`Пароль для «${id}» сброшен. Введите новый при входе.`);
-    } else {
-      acc.users = {};
-      saveAcc(acc);
-      setPassword('');
-      setModal(null);
-      setStatusKind('info');
-      setStatus('Локальные пароли сброшены. Можно войти с новым паролем.');
+      setStatus('Письмо для сброса пароля отправлено.');
+    } catch (err) {
+      setStatusKind('err');
+      setStatus(formatAuthError(err));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -345,10 +334,9 @@ export function LoginScreen({
         <div className="l2-bg-vignette" />
       </div>
 
-      {/* Верхняя строка: хроника слева и звук справа */}
       <div className="l2-top">
         <div className="l2-chronicle">
-          <em>Бета тест</em>
+          <em>Онлайн · Бета тест</em>
         </div>
         <button
           type="button"
@@ -377,7 +365,6 @@ export function LoginScreen({
         </button>
       </div>
 
-      {/* Логотип в стиле Lineage 2 */}
       <div className="l2-logo" aria-label="Осиновая долина">
         <span className="l2-logo-blade l2-logo-l" aria-hidden="true" />
         <span className="l2-logo-blade l2-logo-r" aria-hidden="true" />
@@ -387,7 +374,6 @@ export function LoginScreen({
         </div>
       </div>
 
-      {/* Центральное полупрозрачное окно входа */}
       {!modal ? (
         <form className="l2-box" onSubmit={handleSubmit} autoComplete="off">
           <label className="l2-field">
@@ -395,13 +381,14 @@ export function LoginScreen({
             <input
               id="l2id"
               type="text"
-              maxLength={20}
+              maxLength={48}
               value={loginId}
+              disabled={busy}
               onChange={(e) => {
                 setLoginId(e.target.value);
                 if (status) setStatus('');
               }}
-              placeholder="Логин"
+              placeholder="Логин или email"
               autoFocus={!loginId}
             />
           </label>
@@ -410,8 +397,9 @@ export function LoginScreen({
             <input
               id="l2pwd"
               type="password"
-              maxLength={24}
+              maxLength={64}
               value={password}
+              disabled={busy}
               onChange={(e) => {
                 setPassword(e.target.value);
                 if (status) setStatus('');
@@ -422,57 +410,34 @@ export function LoginScreen({
           </label>
           {status && <div className={`l2-msg ${statusKind}`}>{status}</div>}
           <div className="l2-actions">
-            <button type="submit" className="l2-btn l2-btn-pri">
-              Войти
+            <button type="submit" className="l2-btn l2-btn-pri" disabled={busy}>
+              {busy ? 'Вход…' : 'Войти'}
             </button>
             <button
               type="button"
               className="l2-btn"
+              disabled={busy}
               onClick={() => {
-                setPassword('');
-                setStatusKind('info');
-                setStatus('Сеанс сброшен. Введите логин и пароль.');
+                setStatus('');
+                setModal('register');
               }}
             >
-              Выход
+              Регистрация
             </button>
           </div>
-          <div className="l2-sep"><span>онлайн</span></div>
-          <button
-            type="button"
-            className="l2-google-btn"
-            disabled={googleBusy}
-            onClick={async () => {
-              onUnlockAudio();
-              setStatus('');
-              try {
-                await onGoogleLogin();
-                setStatusKind('ok');
-                setStatus('Подключение к миру…');
-                finishLogin('google');
-              } catch {
-                setStatusKind('err');
-                setStatus('Не удалось войти через Google. Попробуйте ещё раз.');
-              }
-            }}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.2-1.5 3.6-5.5 3.6-3.3 0-6-2.7-6-6.1s2.7-6.1 6-6.1c1.9 0 3.2.8 3.9 1.5l2.7-2.6C16.9 2.8 14.7 1.8 12 1.8 6.4 1.8 1.8 6.3 1.8 12S6.4 22.2 12 22.2c6.9 0 9.6-4.8 9.6-7.3 0-.5-.1-.9-.1-1.3H12z" />
-            </svg>
-            <span>{googleBusy ? 'Вход…' : 'Войти через Google'}</span>
-          </button>
         </form>
       ) : modal === 'register' ? (
         <form className="l2-box l2-box-wide" onSubmit={handleRegister} autoComplete="off">
-          <div className="l2-box-title">Новый аккаунт</div>
+          <div className="l2-box-title">Новый онлайн-аккаунт</div>
           <label className="l2-field">
             <span>ID</span>
             <input
               type="text"
-              maxLength={20}
+              maxLength={48}
               value={regId}
+              disabled={busy}
               onChange={(e) => setRegId(e.target.value)}
-              placeholder="От 3 символов"
+              placeholder="Логин (lat) или email"
               autoFocus
             />
           </label>
@@ -480,30 +445,33 @@ export function LoginScreen({
             <span>PWD</span>
             <input
               type="password"
-              maxLength={24}
+              maxLength={64}
               value={regPwd}
+              disabled={busy}
               onChange={(e) => setRegPwd(e.target.value)}
-              placeholder="Пароль"
+              placeholder="От 6 символов"
             />
           </label>
           <label className="l2-field">
             <span>Ещё</span>
             <input
               type="password"
-              maxLength={24}
+              maxLength={64}
               value={regPwd2}
+              disabled={busy}
               onChange={(e) => setRegPwd2(e.target.value)}
               placeholder="Повторите пароль"
             />
           </label>
           {status && <div className={`l2-msg ${statusKind}`}>{status}</div>}
           <div className="l2-actions">
-            <button type="submit" className="l2-btn l2-btn-pri">
-              Создать
+            <button type="submit" className="l2-btn l2-btn-pri" disabled={busy}>
+              {busy ? 'Создание…' : 'Создать'}
             </button>
             <button
               type="button"
               className="l2-btn"
+              disabled={busy}
               onClick={() => {
                 setModal(null);
                 setStatus('');
@@ -514,22 +482,40 @@ export function LoginScreen({
           </div>
         </form>
       ) : modal === 'lost' ? (
-        <div className="l2-box l2-box-wide">
+        <form className="l2-box l2-box-wide" onSubmit={handleResetPassword} autoComplete="off">
           <div className="l2-box-title">Забыли пароль?</div>
           <p className="l2-note">
-            Аккаунты хранятся локально в этом браузере. Можно сбросить пароль{' '}
-            {loginId.trim() ? `для «${loginId.trim()}»` : 'для всех локальных записей'} — герои
-            не удалятся.
+            Если при регистрации вы указали настоящий email, мы отправим ссылку для сброса пароля.
+            Для аккаунтов без email восстановление невозможно — создайте новый аккаунт.
           </p>
+          <label className="l2-field">
+            <span>Mail</span>
+            <input
+              type="email"
+              maxLength={64}
+              value={resetEmail}
+              disabled={busy}
+              onChange={(e) => setResetEmail(e.target.value)}
+              placeholder="Ваш email"
+            />
+          </label>
+          {status && <div className={`l2-msg ${statusKind}`}>{status}</div>}
           <div className="l2-actions">
-            <button type="button" className="l2-btn l2-btn-pri" onClick={handleResetPassword}>
-              Сбросить пароль
+            <button type="submit" className="l2-btn l2-btn-pri" disabled={busy}>
+              Отправить
             </button>
-            <button type="button" className="l2-btn" onClick={() => setModal(null)}>
+            <button
+              type="button"
+              className="l2-btn"
+              onClick={() => {
+                setModal(null);
+                setStatus('');
+              }}
+            >
               Назад
             </button>
           </div>
-        </div>
+        </form>
       ) : modal === 'options' ? (
         <div className="l2-box l2-box-wide">
           <div className="l2-box-title">Настройки звука</div>
@@ -582,8 +568,8 @@ export function LoginScreen({
         <div className="l2-box l2-box-wide">
           <div className="l2-box-title">Осиновая долина</div>
           <p className="l2-note">
-            Классическая портретная RPG с готическими городами, 8 классами, цепочкой сюжета до 49
-            уровня, Ашгаром и выбором пути Ада или Рая.
+            Онлайн RPG с Говорящим островом, 8 классами, цепочкой сюжета до 49 уровня, Ашгаром,
+            облачным сохранением героев, живыми игроками рядом и общим чатом.
           </p>
           <div className="l2-actions single">
             <button type="button" className="l2-btn l2-btn-pri" onClick={() => setModal(null)}>
@@ -593,7 +579,6 @@ export function LoginScreen({
         </div>
       )}
 
-      {/* Нижняя правая колонка кнопок как в Lineage 2 */}
       <div className="l2-side-menu">
         <button
           type="button"
@@ -638,7 +623,7 @@ export function LoginScreen({
         </button>
       </div>
 
-      <footer className="l2-foot">Осиновая долина · Портретная RPG</footer>
+      <footer className="l2-foot">Осиновая долина · Онлайн RPG</footer>
     </div>
   );
 }

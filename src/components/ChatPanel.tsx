@@ -16,10 +16,8 @@ interface ChatPanelProps {
   messages: ChatMsg[];
   currentZone: number;
   onlineCount: number;
-  isOnline: boolean;
-  myUid: string | null;
+  myUid: string;
   onSend: (text: string, channel: 'world' | 'zone') => Promise<void>;
-  onGoogleLogin: () => void;
   getZoneName: (zone: number) => string;
 }
 
@@ -27,10 +25,8 @@ export function ChatPanel({
   messages,
   currentZone,
   onlineCount,
-  isOnline,
   myUid,
   onSend,
-  onGoogleLogin,
   getZoneName,
 }: ChatPanelProps) {
   const [open, setOpen] = useState(false);
@@ -72,7 +68,7 @@ export function ChatPanel({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const text = draft.trim();
-    if (!text || sending || !isOnline) return;
+    if (!text || sending) return;
     setSending(true);
     setErr('');
     try {
@@ -94,9 +90,9 @@ export function ChatPanel({
           onClick={() => setOpen(true)}
           aria-label="Открыть чат"
         >
-          <span className={`ochat-dot ${isOnline ? 'on' : ''}`} />
+          <span className="ochat-dot on" />
           <span>Чат</span>
-          {isOnline && <em className="ochat-cnt">{onlineCount}</em>}
+          <em className="ochat-cnt">{onlineCount}</em>
           {unread > 0 && <b className="ochat-badge">{unread > 9 ? '9+' : unread}</b>}
         </button>
       </div>
@@ -130,8 +126,8 @@ export function ChatPanel({
           </button>
         </div>
         <span className="ochat-stat">
-          <i className={`ochat-dot ${isOnline ? 'on' : ''}`} />
-          {isOnline ? `В зоне: ${onlineCount}` : 'Офлайн'}
+          <i className="ochat-dot on" />
+          В зоне: {onlineCount}
         </span>
         <button
           type="button"
@@ -143,54 +139,43 @@ export function ChatPanel({
         </button>
       </div>
 
-      {!isOnline ? (
-        <div className="ochat-offline">
-          <p>Войдите через Google, чтобы видеть других игроков, сохраняться в облако и писать в чат.</p>
-          <button type="button" className="ochat-gbtn" onClick={onGoogleLogin}>
-            Войти через Google
-          </button>
-        </div>
-      ) : (
-        <>
-          <div className="ochat-list" ref={listRef}>
-            {visibleMessages.length === 0 ? (
-              <div className="ochat-empty">Сообщений пока нет. Напишите первым!</div>
-            ) : (
-              visibleMessages.map((m) => (
-                <div
-                  key={m.id}
-                  className={`ochat-msg ${m.uid === myUid ? 'mine' : ''}`}
-                >
-                  {channel === 'world' && m.channel === 'zone' && (
-                    <span className="ochat-ztag">[{getZoneName(m.zone)}]</span>
-                  )}
-                  <b style={{ color: CLASS_COLORS[m.cls] || '#dfc06c' }}>
-                    {m.name}
-                    <small>{m.lvl}</small>
-                  </b>
-                  <span>: {m.text}</span>
-                </div>
-              ))
-            )}
-          </div>
-          {err && <div className="ochat-err">{err}</div>}
-          <form className="ochat-form" onSubmit={handleSubmit} autoComplete="off">
-            <input
-              type="text"
-              maxLength={200}
-              value={draft}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                if (err) setErr('');
-              }}
-              placeholder={channel === 'zone' ? 'В локацию…' : 'В общий чат…'}
-            />
-            <button type="submit" disabled={sending || !draft.trim()}>
-              »
-            </button>
-          </form>
-        </>
-      )}
+      <div className="ochat-list" ref={listRef}>
+        {visibleMessages.length === 0 ? (
+          <div className="ochat-empty">Сообщений пока нет. Напишите первым!</div>
+        ) : (
+          visibleMessages.map((m) => (
+            <div
+              key={m.id}
+              className={`ochat-msg ${m.uid === myUid ? 'mine' : ''}`}
+            >
+              {channel === 'world' && m.channel === 'zone' && (
+                <span className="ochat-ztag">[{getZoneName(m.zone)}]</span>
+              )}
+              <b style={{ color: CLASS_COLORS[m.cls] || '#dfc06c' }}>
+                {m.name}
+                <small>{m.lvl}</small>
+              </b>
+              <span>: {m.text}</span>
+            </div>
+          ))
+        )}
+      </div>
+      {err && <div className="ochat-err">{err}</div>}
+      <form className="ochat-form" onSubmit={handleSubmit} autoComplete="off">
+        <input
+          type="text"
+          maxLength={200}
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            if (err) setErr('');
+          }}
+          placeholder={channel === 'zone' ? 'В локацию…' : 'В общий чат…'}
+        />
+        <button type="submit" disabled={sending || !draft.trim()}>
+          »
+        </button>
+      </form>
     </div>
   );
 }
